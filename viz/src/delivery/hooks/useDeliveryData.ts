@@ -302,15 +302,29 @@ export function useDeliveryData(): {
       // Continue polling as long as the document isn't ready.
       // Once assembly is confirmed ready, schedule one final poll after 60s for
       // late updates (e.g. report card), then stop polling entirely.
-      if (deliverableValid) {
-        if (!finalPollDoneRef.current) {
-          finalPollDoneRef.current = true;
-          timerRef.current = setTimeout(() => fetchSession(sessionId, startTime), FINAL_POLL_DELAY_MS);
-        }
-        // else: final poll already done — stop polling
-      } else if (mapped.status !== 'Complete' || assemblyPending) {
-        const interval = elapsed >= MAX_POLL_DURATION_MS ? SLOW_POLL_INTERVAL_MS : POLL_INTERVAL_MS;
-        timerRef.current = setTimeout(() => fetchSession(sessionId, startTime), interval);
+      // A valid candidate can exist before the workflow finishes.
+      // Keep polling until both workflow completion and document readiness.
+            // A valid candidate can exist before the workflow finishes.
+      // Keep polling until both workflow completion and document readiness.
+      if (mapped.status !== 'Complete' || assemblyPending) {
+        finalPollDoneRef.current = false;
+
+        const interval =
+          elapsed >= MAX_POLL_DURATION_MS
+            ? SLOW_POLL_INTERVAL_MS
+            : POLL_INTERVAL_MS;
+
+        timerRef.current = setTimeout(
+          () => fetchSession(sessionId, startTime),
+          interval,
+        );
+      } else if (deliverableValid && !finalPollDoneRef.current) {
+        // Capture late updates after completion and document readiness.
+        finalPollDoneRef.current = true;
+        timerRef.current = setTimeout(
+          () => fetchSession(sessionId, startTime),
+          FINAL_POLL_DELAY_MS,
+        );
       }
     } catch (err) {
       if (cancelledRef.current) return;
@@ -318,7 +332,6 @@ export function useDeliveryData(): {
       setLoading(false);
     }
   }, []);
-
   const retryAssembly = useCallback(async () => {
     const sessionId = sessionStorage.getItem('shem-session-id');
     if (!sessionId) return;

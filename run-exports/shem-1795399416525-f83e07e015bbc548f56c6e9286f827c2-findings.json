@@ -1,0 +1,144 @@
+[
+  {
+    "id": "F-001",
+    "agent": "Senior Partner",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "Proposed decomposition into four workstreams:\n1. Asset Transfer & Consents (Counsel pattern) – Draft assignment, lease, software transfer, data transfer, vehicle ownership, customer deposits, and consents.\n2. Tax & Regulatory Compliance (Review pattern) – Maryland sales tax, Arizona local taxes, withholding, reporting, and tax clearance.\n3. Employment & Transition Services (Review pattern) – Employment restrictions, employee transition, retention budget, transition services, and related consents.\n4. Financial & Earnout & Escrow (Review pattern) – Earnout arithmetic, escrow inconsistency, closing funds, fraud cap, and financial representations.\nDependencies: Asset Transfer must be completed before Tax, Employment, and Financial workstreams can fully resolve liability assumptions. All workstreams will run in parallel with minimal cross‑dependency; each will reference the asset list and liability schedule produced by Workstream 1.",
+    "evidence": [
+      "Document 1, page 1"
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "F-002",
+    "agent": "Asset Transfer Specialist",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "Workstream 1: Asset Transfer & Consents – Draft assignment, lease, software transfer, data transfer, vehicle ownership, customer deposits, and consents.",
+    "evidence": [
+      "Exhibit 02: \"Mesa hospital contract requires written consent before assignment.\"",
+      "Exhibit 08: \"Baltimore and Mesa leases require consent; neither consent is signed.\"",
+      "Exhibit 07: \"Bank lien covers equipment, inventory and proceeds in both locations.\"",
+      "Exhibit 12: \"Service software is licensed, nontransferable without vendor approval.\"",
+      "Exhibit 03: \"VIN TEST-019 is personally owned by founder, not seller.\"",
+      "Exhibit 01: \"LOI excludes $186,000 deposits; APA assumes all customer obligations.\""
+    ],
+    "confidence": 0.92,
+    "groundingScore": null
+  },
+  {
+    "id": "F-003",
+    "agent": "Tax Specialist",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "Workstream 2: Tax & Regulatory Compliance – Maryland sales tax, Arizona local taxes, withholding, reporting, and tax clearance.",
+    "evidence": [
+      "Exhibit 15: \"Price allocation puts zero value on equipment despite $1.8m ledger.\"",
+      "Exhibit 05: \"Seller demands all proceeds despite missing Arizona tax clearance.\"",
+      "Exhibit 16: \"Mesa operations may involve local tax obligations; diligence contains no clearance.\"",
+      "Exhibit 17: \"Seller retains $25,000 of office furniture after closing.\"",
+      "Exhibit 18: \"Seller demands first lien although buyer lender requires first priority.\""
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "F-004",
+    "agent": "Employment Specialist",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "Workstream 3: Employment & Transition Services – Employment restrictions, employee transition, retention budget, transition services, and related consents.",
+    "evidence": [
+      "Exhibit 13: \"Draft imposes identical five-year nationwide restrictions on every employee.\"",
+      "Exhibit 14: \"Offer letters promise accrued leave assumption; APA excludes it.\"",
+      "Exhibit 04: \"Employee roster totals $240,000 retention; LOI cap is $150,000.\"",
+      "Exhibit 23: \"Seller support ends in 15 days but software migration takes 90 days.\"",
+      "Exhibit 24: \"Price is $8.4m; draft funds flow totals $8.7m before escrow.\""
+    ],
+    "confidence": 0.88,
+    "groundingScore": null
+  },
+  {
+    "id": "F-005",
+    "agent": "Financial Specialist",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "Workstream 4: Financial & Earnout & Escrow – Earnout arithmetic, escrow inconsistency, closing funds, fraud cap, and financial representations.",
+    "evidence": [
+      "Exhibit 06: \"APA says revenue; exhibit deducts costs and uses EBITDA.\"",
+      "Exhibit 19: \"LOI escrow is $840,000 for 18 months; APA is $420,000 for 6 months.\"",
+      "Exhibit 20: \"Draft caps all claims including fraud at $50,000 and makes escrow sole remedy.\"",
+      "Exhibit 24: \"Price is $8.4m; draft funds flow totals $8.7m before escrow.\"",
+      "Exhibit 33: \"Purchase price is $8,400,000. Closing funds flow shows cash $6,700,000, note $1,200,000 and earnout $800,000. Escrow is $420,000 for six months. All representations survive six months. Notice of claims must be given within five months. All liability, including fraud, is capped at $50,000; escrow is sole remedy. Arizona law overrides all other state laws. Seller transfers all software ownership. Seller declares no warranty claims. All documents may be signed without further consents. Schedule 9.8 is incorporated but absent. Net Service Revenue is undefined.\""
+    ],
+    "confidence": 0.93,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-ACCURACY-6",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "GREEN",
+    "content": "[ACCURACY] Schedule 9.8 is referenced in the APA but the schedule is missing from the annexes.",
+    "evidence": [
+      "APA excerpt: \"Schedule 9.8 is incorporated but absent.\"",
+      "Location: Section 5: Financial & Earnout & Escrow"
+    ],
+    "confidence": 0.8,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-COMPLETENESS-7",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[COMPLETENESS] Missing written consents for Mesa hospital lease (Exhibit 02) and Baltimore lease (Exhibit 08).",
+    "evidence": [
+      "Exhibit 02: \"Mesa hospital contract requires written consent before assignment.\"; Exhibit 08: \"Baltimore and Mesa leases require consent; neither consent is signed.\"",
+      "Location: Section 2: Asset Transfer & Consents"
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-RISK-8",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "GREEN",
+    "content": "[RISK] Risk assessment indicates medium risk (15% error probability).",
+    "evidence": [
+      "Risk assessment: Risk Level MEDIUM, Error Probability 15%",
+      "Location: Risk & Ethics Pass"
+    ],
+    "confidence": 0.85,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-DESIGN-9",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "GREEN",
+    "content": "[DESIGN] Risk map could be more visually distinct for quick reference.",
+    "evidence": [
+      "Design review: \"Risk map could be more visually distinct.\"",
+      "Location: Legal Design Pass"
+    ],
+    "confidence": 0.8,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-DELIVERY-10",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "GREEN",
+    "content": "[DELIVERY] Missing metadata for document version and author attribution.",
+    "evidence": [
+      "Delivery check: \"Missing metadata for document version and author attribution.\"",
+      "Location: Delivery Pass"
+    ],
+    "confidence": 0.85,
+    "groundingScore": null
+  }
+]

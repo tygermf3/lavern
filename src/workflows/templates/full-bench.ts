@@ -114,6 +114,13 @@ export const fullBenchTemplate: WorkflowTemplate = {
     'mcp__shem__run_cross_verification',
     'mcp__shem__run_score_verification',
     'mcp__shem__get_verification_summary',
+    // start mfn block
+    // Document verification checks and report recording
+    'mcp__shem__check_document_structure',
+    'mcp__shem__check_document_formatting',
+    'mcp__shem__record_pass_result',
+    'mcp__shem__compile_verification_report',
+    // end mfn block
     // Memory system (full)
     'mcp__shem__add_institutional_memory',
     'mcp__shem__query_institutional_memory',

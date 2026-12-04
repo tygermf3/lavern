@@ -286,7 +286,9 @@ export class SessionManager {
       }
 
       // Phase 3: Zombie detection — terminate sessions idle 15+ minutes in working phase
-      const ZOMBIE_IDLE_MS = 15 * 60 * 1000;
+//      const ZOMBIE_IDLE_MS = 15 * 60 * 1000;
+      const ZOMBIE_IDLE_MS = 90 * 60 * 1000;
+
       for (const [id, entry] of this.sessions) {
         if (entry.archived) continue;
         const idleMs = now - entry.lastActivityAt;

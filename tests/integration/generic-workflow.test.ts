@@ -14,6 +14,7 @@ import { workflowRegistry } from '../../src/workflows/registry.js';
 import { createDynamicPermissions } from '../../src/permissions/dynamic-permissions.js';
 import { createGenericWorkflowTools } from '../../src/mcp/tools/generic-workflow-engine.js';
 import { createEvaluatorGateTools } from '../../src/mcp/tools/evaluator-gate.js';
+import { createDocumentCheckTools } from '../../src/mcp/tools/document-checks.js';
 import type { WorkflowTemplate, GenericWorkflowState } from '../../src/types/workflow.js';
 
 // Ensure templates are registered
@@ -65,6 +66,46 @@ async function advanceGenericStep(
   if (text.startsWith('WORKFLOW COMPLETE')) return { complete: true };
   const m = text.match(/ADVANCED: .* \u2192 ([a-z_]+)/) ?? text.match(/ADVANCED: .* → ([a-z_]+)/);
   return { advanced: m?.[1] ?? session.genericWorkflow!.currentStep };
+}
+
+
+async function recordPassingVerification(session: SessionState) {
+  const tools = createDocumentCheckTools(session) as any[];
+  const record = tools.find(t => t.name === 'record_pass_result');
+  const compile = tools.find(t => t.name === 'compile_verification_report');
+
+  expect(record).toBeDefined();
+  expect(compile).toBeDefined();
+
+  const requiredPasses = [
+    'context',
+    'ux',
+    'clarity',
+    'structure',
+    'accuracy',
+    'completeness',
+    'risk',
+    'formatting',
+    'design',
+    'delivery',
+  ];
+
+  for (const pass of requiredPasses) {
+    const result = await record.handler({
+      pass,
+      score: 0.9,
+      findings: [],
+    });
+    expect(result.isError).not.toBe(true);
+  }
+
+  const report = await compile.handler({
+    document_name: 'Review integration test fixture',
+  });
+
+  expect(report.isError).not.toBe(true);
+  expect(session.verificationPassResults).toHaveLength(10);
+  expect(session.verification?.passed).toBe(true);
 }
 
 describe('Generic Workflow Integration', () => {
@@ -130,6 +171,7 @@ describe('Generic Workflow Integration', () => {
       expect(step4.advanced).toBe('verification_pass');
 
       // Step 5: verification_pass
+      await recordPassingVerification(session);
       const step5 = await advanceGenericStep(session, template, 'verification_pass');
       expect(step5.advanced).toBe('final_gate');
 
@@ -143,10 +185,12 @@ describe('Generic Workflow Integration', () => {
 
       // Verify state
       expect(session.genericWorkflow!.completedSteps).toHaveLength(7);
-      // The real engine records the human gate under its gate TYPE, and the
-      // evaluator step advances on recorded passing evidence, not a self-report.
       expect(session.genericWorkflow!.gateDecisions['final_delivery']).toBe('approved');
-      expect(session.genericWorkflow!.evaluatorResults.some(r => r.step === 'evaluator_gate' && r.passed)).toBe(true);
+      expect(
+        session.genericWorkflow!.evaluatorResults.some(
+          r => r.step === 'evaluator_gate' && r.passed,
+        ),
+      ).toBe(true);
     });
 
     it('should block at final_gate rejection', async () => {
@@ -157,11 +201,69 @@ describe('Generic Workflow Integration', () => {
       await advanceGenericStep(session, template, 'specialist_analysis');
       await advanceGenericStep(session, template, 'evaluator_gate', 'approved');
       await advanceGenericStep(session, template, 'plain_language_review');
-      await advanceGenericStep(session, template, 'verification_pass');
+
+      await recordPassingVerification(session);
+      const verification = await advanceGenericStep(
+        session,
+        template,
+        'verification_pass',
+      );
+      expect(verification.error).toBeUndefined();
+      expect(verification.advanced).toBe('final_gate');
 
       const result = await advanceGenericStep(session, template, 'final_gate', 'rejected');
       expect(result.rejected).toBe(true);
       expect(session.genericWorkflow!.currentStep).toBe('final_gate');
+    });
+
+    it('blocks verification advancement without recorded passes and report', async () => {
+      const template = workflowRegistry.get('review')!;
+      initGenericWorkflow(session, template);
+
+      await advanceGenericStep(session, template, 'intake');
+      await advanceGenericStep(session, template, 'specialist_analysis');
+      await advanceGenericStep(session, template, 'evaluator_gate', 'approved');
+      await advanceGenericStep(session, template, 'plain_language_review');
+
+      expect(session.genericWorkflow!.currentStep).toBe('verification_pass');
+
+      const result = await advanceGenericStep(
+        session,
+        template,
+        'verification_pass',
+      );
+
+      expect(result.error).toContain('Cannot complete verification_pass');
+      expect(result.error).toContain('Compiled report: missing');
+      expect(session.genericWorkflow!.currentStep).toBe('verification_pass');
+      expect(session.genericWorkflow!.completedSteps)
+        .not.toContain('verification_pass');
+    });
+    
+    it('rejects a duplicate pass without storing it or its findings', async () => {
+      const tools = createDocumentCheckTools(session) as any[];
+      const record = tools.find(t => t.name === 'record_pass_result');
+
+      const first = await record.handler({ pass: 'context', score: 0.9, findings: [] });
+      expect(first.isError).not.toBe(true);
+
+      const second = await record.handler({
+        pass: 'context',
+        score: 0.1,
+        findings: [{
+          severity: 'MAJOR',
+          location: 'x',
+          description: 'x',
+          evidence: 'x',
+          autoFixable: false,
+          confidence: 0.5,
+        }],
+      });
+
+      expect(second.isError).toBe(true);
+      expect(session.verificationPassResults).toHaveLength(1);
+      expect(session.verificationPassResults[0].score).toBe(0.9);
+      expect(session.debate.findings).toHaveLength(0);
     });
   });
 

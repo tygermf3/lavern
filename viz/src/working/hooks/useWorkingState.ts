@@ -161,26 +161,19 @@ export function useWorkingState(onSessionEnd?: () => void, teamRoles: string[] =
         setSessionFailed(true);
       }
     } else if (event.type === 'session_end') {
-      // Replay mode: don't auto-transition to delivery. Otherwise viewing an
-      // archived case's recording navigates back to delivery the moment the
-      // replay finishes, creating a Delivery → Working → Delivery loop.
-      if (isReplayRef.current) {
-        return;
-      }
-      setCompletedSteps(prev =>
-        prev.includes('delivered') ? prev : [...prev, 'delivered']
-      );
-      setCurrentStep('delivered');
+      // Replay completion must not trigger delivery navigation.
+      if (isReplayRef.current) return;
 
       if (sessionIdRef.current?.startsWith('demo-session-')) {
-        // Demo sessions: just show the delivered state — user clicks "View Results" to proceed.
-        // No real document to assemble, so the failsafe button is safe to enable immediately.
+        setCompletedSteps(prev =>
+          prev.includes('delivered') ? prev : [...prev, 'delivered']
+        );
+        setCurrentStep('delivered');
         setIsAssemblyReady(true);
-      } else {
-        // Live sessions: don't transition yet — periodic poll will confirm
-        // assembledDocument is ready before navigating to Delivery
-        if (!deliveredAtRef.current) deliveredAtRef.current = Date.now();
       }
+
+      // For live sessions, session_end does not establish delivery.
+      // Leave workflow and assembly status to the session API poll.
     }
   }, []);
 
@@ -242,6 +235,57 @@ export function useWorkingState(onSessionEnd?: () => void, teamRoles: string[] =
       }
     } catch { /* ignore */ }
   }, []);
+
+  // Recover pending approvals if a live gate event is missed.
+  useEffect(() => {
+    if (
+      !sessionId ||
+      isReplay ||
+      sessionId.startsWith('demo-session-') ||
+      sessionExpired ||
+      sessionFailed
+    ) return;
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const controller = new AbortController();
+
+    const pollGate = async () => {
+      try {
+        const res = await fetch(`/api/sessions/${sessionId}`, {
+          credentials: 'include',
+          signal: controller.signal,
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+
+          if (!cancelled && 'pendingGate' in data) {
+            setPendingGate(data.pendingGate ? {
+              gateType: data.pendingGate.gateType,
+              summary: data.pendingGate.summary,
+              details: data.pendingGate.details,
+              gateId: data.pendingGate.gateId,
+            } : null);
+          }
+        }
+      } catch {
+        // Retry on the next poll; keep existing state on fetch failure.
+      } finally {
+        if (!cancelled) {
+          timer = setTimeout(() => void pollGate(), 3000);
+        }
+      }
+    };
+
+    void pollGate();
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [sessionId, isReplay, sessionExpired, sessionFailed]);
 
   // ── Connection handlers ───────────────────────────────────────────────
 
@@ -388,19 +432,8 @@ export function useWorkingState(onSessionEnd?: () => void, teamRoles: string[] =
         }
         if (data.cost) setCost({ accumulated: data.cost.accumulated, budget: data.cost.budget });
 
-        // Eager-transition fallback: if the backend has a substantial assembled
-        // document, ship it — regardless of whether the workflow self-reports
-        // `delivered`. We've seen Counsel sessions where the document is written
-        // (extraction succeeded, log line emitted) but the API response's
-        // currentStep stays stale; without this branch the UI would sit on
-        // "ASSEMBLING…" indefinitely. The Delivery view re-fetches the doc.
-        if (hasAssembledDoc && !isDelivered && !completionFiredRef.current) {
-          completionFiredRef.current = true;
-          setIsAssemblyReady(true);
-          clearInterval(poll);
-          if (onSessionEndRef.current) setTimeout(onSessionEndRef.current, 500);
-          return;
-        }
+        // An assembled document may be an unapproved draft.
+        // Document availability alone must not trigger delivery navigation.
 
         if (isDelivered) {
           // Record when we first saw 'delivered'

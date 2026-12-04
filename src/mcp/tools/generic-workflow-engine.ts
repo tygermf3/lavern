@@ -99,7 +99,58 @@ ${stepDef?.requiresEvaluatorGate ? `**Evaluator Gate**: Automated quality check 
       }
 
       const stepDef = defs[completedStep];
+// start mfn block
+            if (completedStep === 'verification_pass') {
+        const requiredPasses = [
+          'context',
+          'ux',
+          'clarity',
+          'structure',
+          'accuracy',
+          'completeness',
+          'risk',
+          'formatting',
+          'design',
+          'delivery',
+        ];
 
+        const recordedPasses = session.verificationPassResults;
+
+        const missingPasses = requiredPasses.filter(
+          name => !recordedPasses.some(result => result.pass === name)
+        );
+
+        const unexpectedPasses = recordedPasses
+          .filter(result => !requiredPasses.includes(result.pass))
+          .map(result => result.pass);
+
+        const duplicatePasses = requiredPasses.filter(
+          name => recordedPasses.filter(result => result.pass === name).length > 1
+        );
+
+        if (
+          missingPasses.length > 0 ||
+          unexpectedPasses.length > 0 ||
+          duplicatePasses.length > 0 ||
+          !session.verification
+        ) {
+          return {
+            isError: true,
+            content: [{
+              type: 'text' as const,
+              text: [
+                'ERROR: Cannot complete verification_pass.',
+                `Missing passes: ${missingPasses.join(', ') || '(none)'}.`,
+                `Unexpected passes: ${unexpectedPasses.join(', ') || '(none)'}.`,
+                `Duplicate passes: ${duplicatePasses.join(', ') || '(none)'}.`,
+                `Compiled report: ${session.verification ? 'present' : 'missing'}.`,
+                'Record exactly one result for each required pass, then call compile_verification_report before calling advance_step again.',
+              ].join(' '),
+            }],
+          };
+        }
+      }
+// end mfn block
       // Quality escalation: an evaluator failure after exhausted revisions is
       // the CLIENT's decision. Engine-enforced, so a prompt cannot wave it
       // through — the same posture as the human gates below.

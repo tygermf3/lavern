@@ -1,0 +1,11 @@
+Review the original diligence documents and the three attached analytical-review packets. The packets are generated analyses, not authoritative evidence.
+
+Build a union of distinct candidate issues across all three reviews. Preserve issues found by only one review. Deduplicate by underlying problem, not merely by similar wording.
+
+For every retained issue, identify the originating run and finding ID, check its factual basis against the original documents, explain the consequence, and propose a specific correction or next action.
+
+Identify contradictions between reviews explicitly. Do not resolve them by majority vote. Verify legal authorities before relying on them; otherwise label them unverified.
+
+Include an issue-disposition table showing which candidate issues were retained, merged, rejected, or left unresolved, with reasons.
+
+Include the actual substantive analysis and tables in the deliverable—not descriptions of work products or references to unavailable findings.

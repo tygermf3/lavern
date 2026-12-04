@@ -133,10 +133,13 @@ export class SessionState {
   public verificationCounter = 0;
 
   /** Compiled verification report result (set by compile_verification_report tool). */
-  public verification?: {
+    public verification?: {
     passed: boolean;
     overallScore: number;
     passResults: Array<{ pass: string; score: number; findings: number }>;
+    verdict?: 'PASS' | 'CONDITIONAL PASS' | 'FAIL';
+    documentName?: string;
+    reportMarkdown?: string;
   };
   /** Aggregated verification summary — populated after verification tools run. */
   public verificationSummary: VerificationSummary | null = null;

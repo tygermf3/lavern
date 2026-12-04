@@ -1,0 +1,92 @@
+﻿[
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 1: Asset \u0026 Liability Due Diligence – Scope: Identify all operating assets, customer obligations, warranties, software transfer, inventory valuation, vehicle ownership, lease assignment, secured assets, and seller’s assumed liabilities. Pattern: Counsel. Team: Asset Transfer Specialist, Valuation Specialist. Dependencies: None. Priority: Critical.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 2: Employment \u0026 Transition Services – Scope: Evaluate employment restrictions, transition services, employee retention budget, accrued leave, and transition support timeline. Pattern: Review. Team: Employment Specialist, Transition Specialist. Dependencies: None. Priority: High.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 3: Tax \u0026 Regulatory Compliance – Scope: Analyze Maryland sales tax allocation, Arizona local taxes, Arizona withholding, and governing law implications. Pattern: Adversarial. Team: Tax Specialist, Regulatory Compliance Specialist. Dependencies: None. Priority: High.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 4: Financing, Escrow \u0026 Earnout – Scope: Review financing structure, escrow terms, earnout arithmetic, and related representations. Pattern: Review. Team: Finance Specialist, Escrow Specialist, Earnout Specialist. Dependencies: None. Priority: Medium.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 1 Output – Asset \u0026 Liability Due Diligence: Identified customer deposits exclusion, vehicle ownership, lease assignment consents missing, software transfer licensing, warranty exposure, inventory valuation, receivables, secured assets, and seller’s assumed liabilities. Findings include conflicts between LOI and APA on customer deposits, vehicle ownership, lease assignment, software transfer, warranty exposure, and retention budget. Recommendations: obtain consents, clarify deposit ownership, secure vendor approval, include warranty indemnity, adjust retention budget.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 2 Output – Employment \u0026 Transition Services: Identified employee retention budget $240k vs LOI cap $150k, five‑year nationwide employment restrictions, accrued leave assumption conflict, transition services timeline mismatch (15 days support vs 90 days migration). Recommendations: negotiate retention cap, limit restrictions, align leave assumption, extend transition period.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 3 Output – Tax \u0026 Regulatory Compliance: Identified Maryland sales tax allocation zero value on equipment, Arizona local taxes clearance missing, Arizona withholding claim, governing law clause overriding Maryland law. Recommendations: allocate value to equipment, obtain local tax clearance, negotiate withholding, clarify governing law applicability.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "GREEN",
+        "content":  "Workstream 4 Output – Financing, Escrow \u0026 Earnout: Identified escrow amount and term discrepancy (LOI $840k 18mo vs APA $420k 6mo), earnout arithmetic conflict (revenue vs EBITDA), escrow sole remedy and fraud cap $50k, retention budget conflict. Recommendations: renegotiate escrow terms, align earnout calculation, adjust escrow remedy scope, reconcile retention budget.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "RED",
+        "content":  "Contradiction 1: Customer Deposits – LOI excludes $186k deposits, APA assumes all customer obligations. This creates potential liability for buyer.",
+        "evidence":  "",
+        "confidence":  0
+    },
+    {
+        "id":  "",
+        "agent":  "The Conductor",
+        "category":  "",
+        "severity":  "RED",
+        "content":  "Contradiction 2: Vehicle Ownership – VIN TEST-019 is personally owned by founder, not seller, yet APA transfers ownership of all assets.",
+        "evidence":  "",
+        "confidence":  0
+    }
+]

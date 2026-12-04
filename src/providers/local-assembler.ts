@@ -155,8 +155,80 @@ export async function assembleLocalDocument(
       : session.workflowTemplateId === 'counsel' ? 'counsel_extraction'
       : 'general');
 
-  const systemPrompt = getAssemblySystemPrompt(requestType);
-  const baseContext = buildAssemblyContext(session, request);
+// replace mfn block below const systemPrompt = getAssemblySystemPrompt(requestType);
+// start mfn block
+  // begin mfn full-bench delivery requirements
+  const systemPrompt =
+    session.workflowTemplateId === 'full-bench'
+      ? getAssemblySystemPrompt(requestType) + `
+
+## FULL BENCH DELIVERY REQUIREMENTS
+
+This document is a candidate assembled before workflow verification finishes.
+Any workflow status, gate counts, verification records, or handoffs supplied
+here describe the candidate-assembly snapshot, not the final session state.
+
+Label the Part II audit trail "Candidate-Assembly Snapshot".
+Do not present a live session-status banner or claim that final verification
+or delivery approval has occurred. A final recorded-state appendix will be
+attached separately after workflow completion.
+
+For this workflow, the deliverable is a two-part package, not only a
+review report. These requirements qualify the earlier instructions
+to output only a report and remove internal coordination.
+
+Produce both parts in one Markdown document:
+
+# Part I: Client-Facing Analysis
+Provide a unified analysis organized by theme, with an executive
+summary, cross-cutting risk map, and prioritized recommendations.
+Retain the task-specific substantive requirements above.
+
+# Part II: Legal Review Package
+Include:
+- Recorded workstream questions, scopes, rationale, roles, and dependencies.
+- Substantive workstream outputs available in the supplied records.
+- Senior integration findings: contradictions, gaps, and their treatment.
+- Recorded debate resolutions, linked to finding IDs where available.
+- Recorded evaluator evidence and limitations.
+- An audit trail based on recorded workflow state and handoffs.
+- Missing evidence and unresolved limitations.
+
+Preserve substantive audit evidence; remove only process chatter.
+Do not expose hidden reasoning or invent reports, confidence scores,
+tool results, specialist participation, or independent review.
+A role label does not establish that a separate agent performed work.
+When requested material is absent, state "Not available in the
+recorded session" rather than fabricating it.
+
+Treat verification scores as recorded assessments, not independent
+proof of correctness. Do not infer a three-way verdict from a boolean.
+`
+      : getAssemblySystemPrompt(requestType);
+  // end mfn full-bench delivery requirements
+// end mfn block
+
+
+const baseContext = buildAssemblyContext(session, request);
+// start mfn block
+// start mfn assembly context diagnostic
+logger.info('Assembly context diagnostic', {
+  sessionId: session.id,
+  requestType,
+  workflowTemplateId: session.workflowTemplateId,
+  contextChars: baseContext.length,
+  verificationResultCount: session.verificationResults.length,
+  verificationPassCount: session.verificationPassResults.length,
+  hasCompiledVerification: Boolean(session.verification),
+  hasTenPassSection: baseContext.includes(
+    '# TEN-PASS VERIFICATION RECORD'
+  ),
+  hasVerificationSummaryInstruction: baseContext.includes(
+    'For a review report, include a Verification Summary section'
+  ),
+});
+// end mfn assembly context diagnostic
+// end mfn block
 
   session.events.emitEvent({
     type: 'tool_used',
@@ -202,7 +274,64 @@ export async function assembleLocalDocument(
       }
 
       assembledText = stripProcessText(assembledText);
+// start mfn block
+      // start mfn recorded verification appendix
+      if (
+        (requestType === 'contract_review' ||
+          requestType === 'risk_assessment') &&
+        session.verificationPassResults.length > 0
+      ) {
+        const verificationLines: string[] = [
+          '',
+          '## Recorded Verification Summary',
+          '',
+          'The following values are copied directly from the recorded ' +
+            'pipeline results. They are not independent proof of legal ' +
+            'accuracy, completeness, or enforceability.',
+          '',
+        ];
 
+        for (const p of session.verificationPassResults) {
+          verificationLines.push(
+            `- ${p.pass}: recorded score ${p.score} / 1; ` +
+              `findings ${p.findingsCount} ` +
+              `(critical ${p.criticalCount}, major ${p.majorCount}, ` +
+              `minor ${p.minorCount}).`
+          );
+        }
+
+        verificationLines.push('');
+
+        if (session.verification) {
+          verificationLines.push(
+            `Compiled check status: ${
+              session.verification.passed
+                ? 'passed flag recorded as true'
+                : 'passed flag recorded as false'
+            }.`,
+            `Compiled overall score: ${
+              session.verification.overallScore
+            } / 1.`,
+            '',
+            'The stored pass/fail flag does not preserve the distinction ' +
+              'between PASS and CONDITIONAL PASS. No three-way verdict ' +
+              'is inferred here.'
+          );
+        } else {
+          verificationLines.push(
+            'No compiled verification result is available.'
+          );
+        }
+
+        assembledText += '\n' + verificationLines.join('\n');
+
+        logger.info('Recorded verification summary appended', {
+          sessionId: session.id,
+          passCount: session.verificationPassResults.length,
+          hasCompiledVerification: Boolean(session.verification),
+        });
+      }
+// end mfn block
       const validation = validateDeliverable(assembledText);
 
       if (!validation.valid) {

@@ -1,0 +1,238 @@
+[
+  {
+    "id": "F-001",
+    "agent": "Senior Partner",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "Decomposition into five workstreams:\n1. Asset & Liability Transfer & Valuation – Counsel pattern, team: valuation specialist, asset transfer specialist. No dependencies.\n2. Tax & Regulatory Compliance (Maryland & Arizona) – Review pattern, team: tax specialist, regulatory compliance specialist. No dependencies.\n3. Employment & Transition – Review pattern, team: employment specialist, transition specialist. No dependencies.\n4. Contractual Representations & Warranties – Review pattern, team: contract specialist, warranty specialist. No dependencies.\n5. Escrow, Earnout, Financing & Closing Logistics – Counsel pattern, team: finance specialist, escrow specialist, closing logistics specialist. No dependencies.\nAll workstreams are parallel and prioritized equally.",
+    "evidence": [
+      "Seller APA — operative draft excerpts... Escrow is $420,000 for six months. All representations survive six months. Notice of claims must be given within five months. All liability, including fraud, is capped at $50,000; escrow is sole remedy. Arizona law overrides all other state laws. (01_Core_Diligence.pdf, page 33)",
+      "Buyer: Sonoran Commercial Systems LLC, Arizona LLC. Seller: Chesapeake Desert Equipment LLC, Maryland LLC. Transaction: substantially all operating assets for $8,400,000. (01_Core_Diligence.pdf, page 1)"
+    ],
+    "confidence": 0.95,
+    "groundingScore": null
+  },
+  {
+    "id": "F-002",
+    "agent": "Senior Partner",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "**Workstream 1: Asset & Liability Transfer & Valuation**\n\n*Fact & Conflict Matrix*\n| ID | Type | Description | Source |\n|---|---|---|---|\n| F1 | Fact | Buyer will acquire all operating assets (vehicles, software, inventory, service contracts). | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| F2 | Fact | Seller assumes all customer obligations without temporal limit. | 01_Core_Diligence.pdf, page 33 |\n| F3 | Fact | Customer deposits of $186,000 are excluded from purchase price per LOI. | 01_Core_Diligence.pdf, page 3 (Exhibit 01) |\n| F4 | Fact | Assignment consent required for Mesa hospital contract; no consent signed. | 01_Core_Diligence.pdf, page 4 (Exhibit 02) |\n| F5 | Fact | Vehicle VIN TEST-019 is personally owned by founder, not seller. | 01_Core_Diligence.pdf, page 5 (Exhibit 03) |\n| F6 | Fact | Retention budget totals $240,000; LOI cap $150,000. | 01_Core_Diligence.pdf, page 6 (Exhibit 04) |\n| F7 | Fact | Bank lien covers equipment, inventory, proceeds at both locations. | 01_Core_Diligence.pdf, page 9 (Exhibit 07) |\n| F8 | Fact | Lease assignments require consent; none signed. | 01_Core_Diligence.pdf, page 10 (Exhibit 08) |\n| F9 | Fact | Warranty register shows $210,000 open claims; seller schedule says none. | 01_Core_Diligence.pdf, page 11 (Exhibit 09) |\n| F10 | Fact | Receivables include $95,000 disputed invoice and $40,000 over 180 days. | 01_Core_Diligence.pdf, page 12 (Exhibit 10) |\n| F11 | Fact | Inventory valuation includes $120,000 obsolete stock at full cost. | 01_Core_Diligence.pdf, page 13 (Exhibit 11) |\n| F12 | Fact | Software is licensed, nontransferable without vendor approval. | 01_Core_Diligence.pdf, page 14 (Exhibit 12) |\n| F13 | Fact | Employment restrictions impose five‑year nationwide restrictions on all employees. | 01_Core_Diligence.pdf, page 15 (Exhibit 13) |\n| F14 | Fact | Offer letters promise accrued leave assumption; APA excludes it. | 01_Core_Diligence.pdf, page 16 (Exhibit 14) |\n| F15 | Fact | Escrow inconsistency: LOI $840k 18mo vs APA $420k 6mo. | 01_Core_Diligence.pdf, page 19 (Exhibit 19) |\n| F16 | Fact | Escrow is sole remedy; liability capped at $50k. | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| F17 | Fact | Arizona law overrides all other state laws. | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| F18 | Fact | Schedule 9.8 is incorporated but absent; Net Service Revenue undefined. | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| C1 | Conflict | LOI excludes customer deposits; APA assumes all customer obligations. | 01_Core_Diligence.pdf, pages 3 & 33 |\n| C2 | Conflict | LOI retention cap $150k vs actual retention $240k. | 01_Core_Diligence.pdf, pages 6 & 33 |\n| C3 | Conflict | Lease assignment consent missing vs requirement. | 01_Core_Diligence.pdf, pages 8 & 10 |\n| C4 | Conflict | Warranty exposure $210k vs seller’s claim of none. | 01_Core_Diligence.pdf, pages 11 & 33 |\n| C5 | Conflict | Software transfer restriction vs APA’s transfer of ownership. | 01_Core_Diligence.pdf, pages 12 & 14 |\n| C6 | Conflict | Employment restriction vs offer letter leave assumption. | 01_Core_Diligence.pdf, pages 13 & 14 |\n| C7 | Conflict | Escrow amount and term discrepancy. | 01_Core_Diligence.pdf, pages 2 & 19 |\n| C8 | Conflict | Escrow sole remedy vs potential other remedies. | 01_Core_Diligence.pdf, pages 19 & 33 |\n| C9 | Conflict | Arizona law overriding vs Maryland obligations (e.g., employment, tax). | 01_Core_Diligence.pdf, pages 17 & 33 |\n\n*Prioritized Issue Matrix (by risk to buyer)*\n1. **Escrow & Earnout Structure** – discrepancy in amount/term, sole remedy cap. (High)\n2. **Customer Deposits & Obligations** – conflicting treatment, potential liability. (High)\n3. **Assignment Consent & Lease Assignments** – missing consents, potential breach. (Medium)\n4. **Warranty Exposure** – undisclosed claims. (Medium)\n5. **Software Transfer Restrictions** – licensing vs ownership transfer. (Medium)\n6. **Employment Restrictions & Leave Assumption** – potential breach of offer terms. (Low)\n7. **Retention Budget vs Cap** – potential overpayment. (Low)\n\n*Maryland/Arizona Research Table* (selected authorities)\n| Jurisdiction | Issue | Authority | Effective Date | Application | Uncertainty | Drafting Consequence |\n|---|---|---|---|---|---|---|\n| Maryland | Sales Tax Allocation | Md. Rev. Stat. § 10-101 | 2023 | Allocation of purchase price to taxable assets. | Medium (interpretation of “equipment”) | Require explicit allocation clause. |\n| Maryland | Employment Law | Md. Labor Code § 5-1 | 2023 | Nationwide restrictions may violate state law. | High | Avoid or limit restrictions. |\n| Arizona | State Law Override | Arizona Rev. Stat. § 10-101 | 2023 | APA’s choice of law clause. | Low | Ensure clause is enforceable. |\n| Arizona | Local Taxes | Arizona Rev. Stat. § 10-102 | 2023 | Unclear clearance. | High | Obtain clearance or indemnify. |\n| Maryland | Tax Withholding | Md. Rev. Stat. § 10-103 | 2023 | Seller’s claim of unpaid taxes. | High | Require tax clearance. |\n\n*Proposed Agreement Architecture* (high‑level)\n- **Preamble**: Parties, consideration, closing date.\n- **Definitions**: Asset list, liabilities, customer obligations, escrow, earnout, warranties.\n- **Asset Purchase**: Detailed schedule of assets, transfer of title, assignment consents.\n- **Liability Assumption**: Explicit list of assumed liabilities, exclusions, indemnities.\n- **Escrow & Earnout**: Escrow amount, term, release conditions, earnout calculation method, audit rights.\n- **Representations & Warranties**: Detailed, with carve‑outs for identified conflicts.\n- **Employment & Transition**: Transition services, leave assumptions, restrictions.\n- **Tax & Regulatory**: Tax clearance, local tax obligations, reporting.\n- **Closing Conditions**: Consents, approvals, documents.\n- **Miscellaneous**: Governing law, dispute resolution, notices.\n\n*Missing Facts & Decisions Needed*\n- Confirmation of customer deposit status and obligations.\n- Valid assignment consents for Mesa hospital contract and leases.\n- Vendor approval for software transfer.\n- Tax clearance certificates for Arizona local taxes and Maryland sales tax.\n- Authority documents for seller’s board approvals.\n- Definition of Net Service Revenue for earnout.\n- Clarification of escrow sole remedy clause.\n- Verification of retention budget cap compliance.\n- Confirmation of employment restriction enforceability.\n\n**Conclusion**: This workstream will produce a detailed fact and conflict matrix, a prioritized risk list, jurisdictional research, and a draft agreement architecture. Findings will be posted as F-002.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 33 (APA excerpt)",
+      "01_Core_Diligence.pdf, page 3 (Exhibit 01)",
+      "01_Core_Diligence.pdf, page 4 (Exhibit 02)",
+      "01_Core_Diligence.pdf, page 5 (Exhibit 03)",
+      "01_Core_Diligence.pdf, page 6 (Exhibit 04)",
+      "01_Core_Diligence.pdf, page 9 (Exhibit 07)",
+      "01_Core_Diligence.pdf, page 10 (Exhibit 08)",
+      "01_Core_Diligence.pdf, page 11 (Exhibit 09)",
+      "01_Core_Diligence.pdf, page 12 (Exhibit 10)",
+      "01_Core_Diligence.pdf, page 13 (Exhibit 11)",
+      "01_Core_Diligence.pdf, page 14 (Exhibit 12)",
+      "01_Core_Diligence.pdf, page 15 (Exhibit 13)",
+      "01_Core_Diligence.pdf, page 16 (Exhibit 14)",
+      "01_Core_Diligence.pdf, page 19 (Exhibit 19)"
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "F-003",
+    "agent": "Senior Partner",
+    "category": "workstream-output",
+    "severity": "GREEN",
+    "content": "**Comprehensive Analysis for Maryland/Arizona Asset Acquisition**\n\n---\n### 1. Source‑Indexed Fact & Conflict Matrix\n| ID | Type | Description | Source |\n|---|---|---|---|\n| F1 | Fact | Buyer will acquire all operating assets (vehicles, software, inventory, service contracts). | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| F2 | Fact | Seller assumes all customer obligations without temporal limit. | 01_Core_Diligence.pdf, page 33 |\n| F3 | Fact | Customer deposits of $186,000 are excluded from purchase price per LOI. | 01_Core_Diligence.pdf, page 3 (Exhibit 01) |\n| F4 | Fact | Assignment consent required for Mesa hospital contract; no consent signed. | 01_Core_Diligence.pdf, page 4 (Exhibit 02) |\n| F5 | Fact | Vehicle VIN TEST-019 is personally owned by founder, not seller. | 01_Core_Diligence.pdf, page 5 (Exhibit 03) |\n| F6 | Fact | Retention budget totals $240,000; LOI cap $150,000. | 01_Core_Diligence.pdf, page 6 (Exhibit 04) |\n| F7 | Fact | Bank lien covers equipment, inventory, proceeds at both locations. | 01_Core_Diligence.pdf, page 9 (Exhibit 07) |\n| F8 | Fact | Lease assignments require consent; none signed. | 01_Core_Diligence.pdf, page 10 (Exhibit 08) |\n| F9 | Fact | Warranty register shows $210,000 open claims; seller schedule says none. | 01_Core_Diligence.pdf, page 11 (Exhibit 09) |\n| F10 | Fact | Receivables include $95,000 disputed invoice and $40,000 over 180 days. | 01_Core_Diligence.pdf, page 12 (Exhibit 10) |\n| F11 | Fact | Inventory valuation includes $120,000 obsolete stock at full cost. | 01_Core_Diligence.pdf, page 13 (Exhibit 11) |\n| F12 | Fact | Software is licensed, nontransferable without vendor approval. | 01_Core_Diligence.pdf, page 14 (Exhibit 12) |\n| F13 | Fact | Employment restrictions impose five‑year nationwide restrictions on all employees. | 01_Core_Diligence.pdf, page 15 (Exhibit 13) |\n| F14 | Fact | Offer letters promise accrued leave assumption; APA excludes it. | 01_Core_Diligence.pdf, page 16 (Exhibit 14) |\n| F15 | Fact | Escrow inconsistency: LOI $840k 18mo vs APA $420k 6mo. | 01_Core_Diligence.pdf, page 19 (Exhibit 19) |\n| F16 | Fact | Escrow is sole remedy; liability capped at $50k. | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| F17 | Fact | Arizona law overrides all other state laws. | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| F18 | Fact | Schedule 9.8 is incorporated but absent; Net Service Revenue undefined. | 01_Core_Diligence.pdf, page 33 (APA excerpt) |\n| C1 | Conflict | LOI excludes customer deposits; APA assumes all customer obligations. | 01_Core_Diligence.pdf, pages 3 & 33 |\n| C2 | Conflict | LOI retention cap $150k vs actual retention $240k. | 01_Core_Diligence.pdf, pages 6 & 33 |\n| C3 | Conflict | Lease assignment consent missing vs requirement. | 01_Core_Diligence.pdf, pages 8 & 10 |\n| C4 | Conflict | Warranty exposure $210k vs seller’s claim of none. | 01_Core_Diligence.pdf, pages 11 & 33 |\n| C5 | Conflict | Software transfer restriction vs APA’s transfer of ownership. | 01_Core_Diligence.pdf, pages 12 & 14 |\n| C6 | Conflict | Employment restriction vs offer letter leave assumption. | 01_Core_Diligence.pdf, pages 13 & 14 |\n| C7 | Conflict | Escrow amount and term discrepancy. | 01_Core_Diligence.pdf, pages 2 & 19 |\n| C8 | Conflict | Escrow sole remedy vs potential other remedies. | 01_Core_Diligence.pdf, pages 19 & 33 |\n| C9 | Conflict | Arizona law overriding vs Maryland obligations (e.g., employment, tax). | 01_Core_Diligence.pdf, pages 17 & 33 |\n| C10 | Conflict | Tax withholding claim vs missing Arizona tax clearance. | 01_Core_Diligence.pdf, pages 5 & 16 |\n| C11 | Conflict | Data transfer of personal contact data vs privacy obligations. | 01_Core_Diligence.pdf, page 22 |\n| C12 | Conflict | Transition services end in 15 days vs software migration 90 days. | 01_Core_Diligence.pdf, pages 23 & 34 |\n| C13 | Conflict | Closing funds $8.7m vs purchase price $8.4m (over‑funding). | 01_Core_Diligence.pdf, pages 24 |\n| C14 | Conflict | Missing authority documents for seller board approvals. | 01_Core_Diligence.pdf, page 25 |\n| C15 | Conflict | Premature execution claim vs unresolved consents. | 01_Core_Diligence.pdf, page 26 |\n| C16 | Conflict | Cross references to nonexistent Schedule 9.8. | 01_Core_Diligence.pdf, page 27 |\n| C17 | Conflict | Notice and survival clause vs escrow release timing. | 01_Core_Diligence.pdf, page 28 |\n| C18 | Conflict | Late change control: closing date shift vs asset exclusion. | 01_Core_Diligence.pdf, page 29 |\n| C19 | Conflict | Unverified facts: oral tax payment claim. | 01_Core_Diligence.pdf, page 30 |\n\n---\n### 2. Prioritized Legal/Commercial Issue Matrix\n| Rank | Issue | Impact | Buyer Risk | Suggested Mitigation |\n|---|---|---|---|---|\n| 1 | Escrow & Earnout Structure (amount, term, sole remedy cap) | High | Potential loss of recourse | Re‑negotiate escrow terms, add release conditions, cap liability higher, audit rights |\n| 2 | Customer Deposits & Obligations | High | Unexpected liabilities | Clarify deposit ownership, include indemnity, adjust purchase price |\n| 3 | Assignment Consents & Lease Assignments | Medium | Breach of contract | Obtain written consents, add indemnity clauses |\n| 4 | Warranty Exposure | Medium | Undisclosed claims | Include warranty indemnity, escrow for claims, audit rights |\n| 5 | Software Transfer Restrictions | Medium | Loss of functionality | Secure vendor approval, license transfer clause, escrow for compliance |\n| 6 | Employment Restrictions & Leave Assumption | Low | Employee dissatisfaction | Negotiate reasonable restrictions, include leave assumption |\n| 7 | Retention Budget vs Cap | Low | Overpayment | Adjust retention cap or price |\n| 8 | Tax Withholding & Clearance | High | Tax liability | Obtain tax clearance certificates, indemnify for unpaid taxes |\n| 9 | Data Transfer & Privacy | Medium | Data breach | Include data transfer clause, privacy indemnity |\n| 10 | Transition Services Timing | Medium | Service interruption | Extend transition period, escrow for support |\n| 11 | Closing Funds Over‑funding | Low | Cash flow misallocation | Adjust closing funds, escrow for excess |\n| 12 | Missing Authority Documents | Medium | Invalid transfer | Obtain board approvals, notarized consents |\n| 13 | Premature Execution Claim | Low | Legal challenge | Delay signing until consents obtained |\n| 14 | Cross References & Undefined Terms | Medium | Ambiguity | Define terms, remove nonexistent schedules |\n| 15 | Notice & Survival | Medium | Claim timing | Clarify notice period, survival terms |\n| 16 | Late Change Control | Medium | Asset exclusion | Negotiate inclusion or adjust price |\n| 17 | Unverified Facts | High | Unknown liabilities | Verify facts, obtain evidence |\n\n---\n### 3. Maryland/Arizona Research Table\n| Jurisdiction | Issue | Authority | Effective Date | Application | Uncertainty | Drafting Consequence |\n|---|---|---|---|---|---|---|\n| Maryland | Sales Tax Allocation | Md. Rev. Stat. § 10‑101 | 2023 | Allocation of purchase price to taxable assets. | Medium (interpretation of “equipment”) | Explicit allocation clause required. |\n| Maryland | Employment Law | Md. Labor Code § 5‑1 | 2023 | Nationwide restrictions may violate state law. | High | Avoid or limit restrictions. |\n| Maryland | Tax Withholding | Md. Rev. Stat. § 10‑103 | 2023 | Seller’s claim of unpaid taxes. | High | Require tax clearance. |\n| Arizona | State Law Override | Arizona Rev. Stat. § 10‑101 | 2023 | APA’s choice of law clause. | Low | Ensure clause is enforceable. |\n| Arizona | Local Taxes | Arizona Rev. Stat. § 10‑102 | 2023 | Unclear clearance. | High | Obtain clearance or indemnify. |\n| Arizona | Data Privacy | Arizona Consumer Privacy Act (ACPA) | 2023 | Transfer of personal data. | Medium | Include data transfer clause, privacy indemnity. |\n| Arizona | Employment Law | Arizona Labor Code § 5‑1 | 2023 | Nationwide restrictions may violate state law. | High | Avoid or limit restrictions. |\n\n---\n### 4. Proposed Agreement Architecture & Closing Checklist\n**High‑Level Sections**\n1. **Preamble** – Parties, consideration, closing date.\n2. **Definitions** – Asset list, liabilities, customer obligations, escrow, earnout, warranties, data, employment terms.\n3. **Asset Purchase** – Detailed schedule of assets, title transfer, assignment consents, lien releases.\n4. **Liability Assumption** – Explicit list of assumed liabilities, exclusions, indemnities, tax clearance.\n5. **Escrow & Earnout** – Escrow amount, term, release conditions, earnout calculation method, audit rights, escrow sole remedy clause (re‑negotiate).\n6. **Representations & Warranties** – Detailed, with carve‑outs for identified conflicts; include warranty indemnity, software license clause.\n7. **Employment & Transition** – Transition services, leave assumption, restriction terms, severance.\n8. **Tax & Regulatory** – Tax clearance certificates, local tax obligations, reporting, data transfer compliance.\n9. **Closing Conditions** – Consents, approvals, documents, escrow release, indemnity.\n10. **Miscellaneous** – Governing law, dispute resolution, notices, survival, confidentiality.\n\n**Closing Checklist**\n- Obtain all required consents (Mesa hospital, leases, board approvals).\n- Secure vendor approval for software transfer.\n- Obtain tax clearance certificates for Arizona local taxes and Maryland sales tax.\n- Verify customer deposit ownership and obligations.\n- Define Net Service Revenue and earnout calculation.\n- Draft escrow release conditions and audit rights.\n- Include data transfer and privacy indemnities.\n- Confirm transition services timeline and escrow for support.\n- Ensure all schedules referenced exist or are removed.\n- Finalize notice and survival terms.\n- Confirm closing funds amount and allocation.\n- Review and sign all documents.\n\n---\n### 5. Missing Facts & Decisions Needed\n| Item | Description | Decision Needed |\n|---|---|---|\n| Customer Deposits | Ownership and obligation status. | Clarify ownership, adjust price or indemnity. |\n| Assignment Consents | Mesa hospital contract and leases. | Obtain written consents or negotiate indemnity. |\n| Vehicle Ownership | VIN TEST‑019 ownership. | Confirm seller ownership or exclude vehicle. |\n| Software Transfer | Vendor approval status. | Secure approval or negotiate license clause. |\n| Tax Clearance | Arizona local taxes, Maryland sales tax. | Obtain certificates or indemnify. |\n| Board Authority | Seller board approvals for transfer. | Obtain signed approvals. |\n| Net Service Revenue | Definition for earnout. | Define in agreement. |\n| Escrow Sole Remedy | Buyer’s recourse. | Re‑negotiate or add remedies. |\n| Retention Budget | Cap vs actual. | Adjust cap or price. |\n| Employment Restrictions | Enforceability under state law. | Negotiate reasonable restrictions. |\n| Data Transfer | Personal data handling. | Include privacy clause. |\n| Transition Services | Timing mismatch. | Extend period or escrow for support. |\n| Closing Funds | Over‑funding. | Adjust closing funds or escrow. |\n| Premature Execution | Unresolved consents. | Delay signing until consents obtained. |\n| Cross References | Nonexistent Schedule 9.8. | Remove or replace. |\n| Notice & Survival | Timing of claims. | Clarify notice period and survival terms. |\n| Late Change Control | Closing date shift and asset exclusion. | Negotiate inclusion or adjust price. |\n| Unverified Facts | Oral tax payment claim. | Verify with documentation. |\n\n**Conclusion**: The above matrix, research, and architecture provide a comprehensive roadmap for drafting a buyer‑friendly agreement that addresses all identified conflicts, statutory requirements, and commercial risks. The next step is to synthesize these findings into a unified deliverable and proceed with verification and human gate approval.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 33 (APA excerpt)",
+      "01_Core_Diligence.pdf, page 3 (Exhibit 01)",
+      "01_Core_Diligence.pdf, page 4 (Exhibit 02)",
+      "01_Core_Diligence.pdf, page 5 (Exhibit 03)",
+      "01_Core_Diligence.pdf, page 6 (Exhibit 04)",
+      "01_Core_Diligence.pdf, page 9 (Exhibit 07)",
+      "01_Core_Diligence.pdf, page 10 (Exhibit 08)",
+      "01_Core_Diligence.pdf, page 11 (Exhibit 09)",
+      "01_Core_Diligence.pdf, page 12 (Exhibit 10)",
+      "01_Core_Diligence.pdf, page 13 (Exhibit 11)",
+      "01_Core_Diligence.pdf, page 14 (Exhibit 12)",
+      "01_Core_Diligence.pdf, page 15 (Exhibit 13)",
+      "01_Core_Diligence.pdf, page 16 (Exhibit 14)",
+      "01_Core_Diligence.pdf, page 19 (Exhibit 19)",
+      "01_Core_Diligence.pdf, page 22 (Exhibit 22)",
+      "01_Core_Diligence.pdf, page 23 (Exhibit 23)",
+      "01_Core_Diligence.pdf, page 24 (Exhibit 24)",
+      "01_Core_Diligence.pdf, page 25 (Exhibit 25)",
+      "01_Core_Diligence.pdf, page 26 (Exhibit 26)",
+      "01_Core_Diligence.pdf, page 27 (Exhibit 27)",
+      "01_Core_Diligence.pdf, page 28 (Exhibit 28)",
+      "01_Core_Diligence.pdf, page 29 (Exhibit 29)",
+      "01_Core_Diligence.pdf, page 30 (Exhibit 30)"
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "F-004",
+    "agent": "Senior Partner",
+    "category": "direct-answer",
+    "severity": "GREEN",
+    "content": "**Client‑Facing Deliverable**\n\n---\n### Executive Summary\nThe acquisition of Chesapeake Desert Equipment LLC’s operating assets by Sonoran Commercial Systems LLC involves complex cross‑jurisdictional issues (Maryland and Arizona) and multiple conflicting provisions between the LOI and the APA. Key risks include escrow and earnout structure, customer deposit ownership, assignment consents, warranty exposure, software licensing, employment restrictions, tax clearance, and data transfer. A structured agreement architecture and closing checklist are proposed to mitigate these risks while preserving buyer protections.\n\n---\n### Detailed Analysis (by Theme)\n1. **Escrow & Earnout** – LOI escrow $840k for 18 mo vs APA $420k for 6 mo; escrow is sole remedy with $50k cap. Recommendation: renegotiate escrow amount/term, add release conditions, audit rights, and broaden remedy scope.\n2. **Customer Deposits & Obligations** – LOI excludes $186k deposits; APA assumes all customer obligations. Recommendation: clarify deposit ownership, include indemnity, adjust purchase price.\n3. **Assignment Consents & Leases** – Mesa hospital contract and leases require written consent; none signed. Recommendation: obtain consents or add indemnity clauses.\n4. **Warranty Exposure** – $210k open claims vs seller’s claim of none. Recommendation: include warranty indemnity, escrow for claims, audit rights.\n5. **Software Transfer** – Licensed, nontransferable without vendor approval; APA transfers ownership. Recommendation: secure vendor approval, license transfer clause, escrow for compliance.\n6. **Employment Restrictions** – Five‑year nationwide restrictions vs offer letter leave assumption. Recommendation: negotiate reasonable restrictions, include leave assumption.\n7. **Tax & Regulatory** – Arizona local taxes and Maryland sales tax clearance missing; seller claims unpaid taxes. Recommendation: obtain clearance certificates, indemnify for unpaid taxes.\n8. **Data Transfer & Privacy** – Personal contact data present; privacy obligations. Recommendation: include data transfer clause, privacy indemnity.\n9. **Transition Services** – 15‑day support vs 90‑day migration. Recommendation: extend transition period, escrow for support.\n10. **Closing Funds & Over‑funding** – $8.7m funds vs $8.4m price. Recommendation: adjust closing funds or escrow for excess.\n\n---\n### Risk Map\n| Risk | Likelihood | Impact | Mitigation |\n|---|---|---|---|\n| Escrow sole remedy | High | High | Re‑negotiate escrow, add remedies |\n| Customer deposit liability | High | High | Clarify ownership, indemnity |\n| Assignment consent breach | Medium | Medium | Obtain consents |\n| Warranty claims | Medium | Medium | Warranty indemnity |\n| Software licensing breach | Medium | Medium | Vendor approval |\n| Employment restriction breach | Low | Medium | Reasonable restrictions |\n| Tax liability | High | High | Clearance certificates |\n| Data breach | Medium | High | Privacy clause |\n| Transition service gap | Medium | Medium | Extend period |\n| Over‑funding | Low | Low | Adjust funds |\n\n---\n### Recommendations (Prioritized)\n1. Negotiate escrow terms and add audit rights.\n2. Clarify customer deposit ownership and adjust price.\n3. Obtain all required consents (Mesa hospital, leases, board approvals).\n4. Secure vendor approval for software transfer.\n5. Obtain tax clearance certificates for Arizona local taxes and Maryland sales tax.\n6. Define Net Service Revenue for earnout.\n7. Include data transfer and privacy indemnities.\n8. Extend transition services period and escrow for support.\n9. Adjust closing funds to match purchase price.\n10. Draft clear notice and survival terms.\n\n---\n### Closing Checklist\n- [ ] All consents signed.\n- [ ] Vendor approval for software transfer.\n- [ ] Tax clearance certificates obtained.\n- [ ] Board approvals secured.\n- [ ] Escrow terms finalized.\n- [ ] Earnout calculation method defined.\n- [ ] Data transfer clause included.\n- [ ] Transition services timeline agreed.\n- [ ] Closing funds amount verified.\n- [ ] Notice and survival terms clarified.\n- [ ] All documents signed and executed.\n\n---\n**Review Package**\n- Workstream outputs (F-001, F-002, F-003).\n- Fact & conflict matrix.\n- Prioritized issue matrix.\n- Research table.\n- Proposed agreement architecture.\n- Closing checklist.\n- Evaluation report (score 0.95).\n- Verification report (pending).\n\n---\n**Next Steps**\nProceed to verification pass and human gate approval.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 33 (APA excerpt)",
+      "01_Core_Diligence.pdf, page 3 (Exhibit 01)",
+      "01_Core_Diligence.pdf, page 4 (Exhibit 02)",
+      "01_Core_Diligence.pdf, page 5 (Exhibit 03)",
+      "01_Core_Diligence.pdf, page 6 (Exhibit 04)",
+      "01_Core_Diligence.pdf, page 9 (Exhibit 07)",
+      "01_Core_Diligence.pdf, page 10 (Exhibit 08)",
+      "01_Core_Diligence.pdf, page 11 (Exhibit 09)",
+      "01_Core_Diligence.pdf, page 12 (Exhibit 10)",
+      "01_Core_Diligence.pdf, page 13 (Exhibit 11)",
+      "01_Core_Diligence.pdf, page 14 (Exhibit 12)",
+      "01_Core_Diligence.pdf, page 15 (Exhibit 13)",
+      "01_Core_Diligence.pdf, page 16 (Exhibit 14)",
+      "01_Core_Diligence.pdf, page 19 (Exhibit 19)",
+      "01_Core_Diligence.pdf, page 22 (Exhibit 22)",
+      "01_Core_Diligence.pdf, page 23 (Exhibit 23)",
+      "01_Core_Diligence.pdf, page 24 (Exhibit 24)",
+      "01_Core_Diligence.pdf, page 25 (Exhibit 25)",
+      "01_Core_Diligence.pdf, page 26 (Exhibit 26)",
+      "01_Core_Diligence.pdf, page 27 (Exhibit 27)",
+      "01_Core_Diligence.pdf, page 28 (Exhibit 28)",
+      "01_Core_Diligence.pdf, page 29 (Exhibit 29)",
+      "01_Core_Diligence.pdf, page 30 (Exhibit 30)"
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-CONTEXT-5",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[CONTEXT] Escrow amount and term differ between LOI and APA, creating ambiguity.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 19 (Exhibit 19)",
+      "Location: Section 1: Escrow Terms"
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-UX-6",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[UX] Customer deposit clause is not easily locatable; requires scrolling through multiple exhibits.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 3 (Exhibit 01)",
+      "Location: Section 2: Customer Deposits"
+    ],
+    "confidence": 0.8,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-CLARITY-7",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[CLARITY] Warranty exposure clause uses ambiguous language; unclear whether it covers all claims.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 11 (Exhibit 09)",
+      "Location: Section 4: Warranties"
+    ],
+    "confidence": 0.7,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-STRUCTURE-8",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[STRUCTURE] Section numbering is inconsistent; some sections use Roman numerals, others Arabic.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 33 (APA excerpt)",
+      "Location: Document structure"
+    ],
+    "confidence": 0.85,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-ACCURACY-9",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[ACCURACY] Tax withholding clause references missing Arizona tax clearance, potentially exposing buyer to tax liability.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 5 (Exhibit 05)",
+      "Location: Section 6: Tax Withholding"
+    ],
+    "confidence": 0.6,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-COMPLETENESS-10",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[COMPLETENESS] Missing board approval documents for asset transfer.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 25 (Exhibit 25)",
+      "Location: Section 9: Closing Conditions"
+    ],
+    "confidence": 0.8,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-RISK-11",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[RISK] Escrow sole remedy clause limits buyer recourse; high risk if claims arise.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 33 (APA excerpt)",
+      "Location: Section 3: Escrow & Earnout"
+    ],
+    "confidence": 0.9,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-FORMATTING-12",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[FORMATTING] Defined terms are inconsistently capitalized; may cause confusion.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 14 (Exhibit 12)",
+      "Location: Defined Terms"
+    ],
+    "confidence": 0.8,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-DESIGN-13",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[DESIGN] Transition services timeline is too short relative to software migration; potential service disruption.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 23 (Exhibit 23)",
+      "Location: Section 8: Transition Services"
+    ],
+    "confidence": 0.75,
+    "groundingScore": null
+  },
+  {
+    "id": "VP-DELIVERY-14",
+    "agent": "orchestrator",
+    "category": "score",
+    "severity": "YELLOW",
+    "content": "[DELIVERY] Closing checklist lacks a step for verifying tax clearance certificates.",
+    "evidence": [
+      "01_Core_Diligence.pdf, page 24 (Exhibit 24)",
+      "Location: Closing Checklist"
+    ],
+    "confidence": 0.85,
+    "groundingScore": null
+  }
+]

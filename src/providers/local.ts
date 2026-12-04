@@ -95,7 +95,8 @@ export interface LocalChatOptions {
   toolChoice?: 'auto' | 'none' | 'required';
   temperature?: number;
   maxTokens?: number;
-  /** Optional override for request timeout in ms. Local models can be slow. */
+  /** Optional reasoning effort for models that support it. */
+  reasoningEffort?: 'none' | 'low' | 'medium' | 'high';  /** Optional override for request timeout in ms. Local models can be slow. */
   timeoutMs?: number;
 }
 
@@ -116,17 +117,31 @@ export interface LocalChatResult {
 export async function localChat(options: LocalChatOptions): Promise<LocalChatResult> {
   const client = getLocalClient();
 
-  const response = await client.chat.completions.create({
-    model: options.model,
-    messages: options.messages,
-    tools: options.tools as OpenAI.Chat.Completions.ChatCompletionTool[] | undefined,
-    tool_choice: options.toolChoice ?? (options.tools ? 'auto' : undefined),
-    temperature: options.temperature ?? 0.1,
-    max_tokens: options.maxTokens ?? 4096,
-  }, {
-    timeout: options.timeoutMs ?? 240_000,        // 4-min ceiling — local 26B can be slow
-  });
+  // begin mfn request typing compatibility block
+  const requestBody:
+    OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming = {
+      model: options.model,
+      messages: options.messages,
+      tools:
+        options.tools as
+          OpenAI.Chat.Completions.ChatCompletionTool[] | undefined,
+      tool_choice:
+        options.toolChoice ?? (options.tools ? 'auto' : undefined),
+      temperature: options.temperature ?? 0.1,
+      max_tokens: options.maxTokens ?? 4096,
+    };
 
+  // Preserve the explicit local-server option without changing its value.
+  if (options.reasoningEffort !== undefined) {
+    Object.assign(requestBody, {
+      reasoning_effort: options.reasoningEffort,
+    });
+  }
+
+  const response = await client.chat.completions.create(requestBody, {
+    timeout: options.timeoutMs ?? 3_600_000,
+  });
+  // end mfn request typing compatibility block
   if (!response.choices || response.choices.length === 0) {
     throw new Error('Local Ollama returned no choices — response may have been filtered or empty.');
   }

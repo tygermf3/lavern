@@ -200,7 +200,8 @@ export async function crossProviderChat(
       ],
       temperature,
       maxTokens: opts.maxTokens,
-      timeoutMs: opts.timeoutMs ?? 240_000,
+//      timeoutMs: opts.timeoutMs ?? 240_000,
+      timeoutMs: opts.timeoutMs ?? 3_600_000,
     });
     const text = (res.message.content ?? '').toString();
     return { text, cost: res.cost, model, provider: 'local' };

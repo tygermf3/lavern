@@ -225,7 +225,17 @@ Call \`advance_step\` with completed_step: "synthesis".
 Run the 10-pass verification pipeline on the synthesized deliverable before
 presenting to the human gate.
 
-Call \`start_verification_pipeline('post_production', document_name)\`.
+### out by mfn      Call \`start_verification_pipeline('post_production', document_name)\`.
+
+#### start block by mfn
+There is no separate pipeline-start tool. Begin verification by assessing
+the Context pass, then call \`record_pass_result\` with pass: "context",
+an evidence-based score, and any findings. Continue through all 10 passes
+in order using the available tools. Do not claim a check was performed
+unless it actually was. After recording all 10 passes, call
+\`compile_verification_report\`.
+###  end block by mfn
+
 
 Execute all 10 passes in order:
 1. **Context** — briefing sufficiency (self-evaluate)
@@ -239,7 +249,65 @@ Execute all 10 passes in order:
 9. **Legal Design** — dispatch design-reviewer if available
 10. **Delivery** — check disclaimer, metadata, dual artifacts
 
-Record each pass with \`record_pass_result(pass, score, findings)\`.
+###     comment out mfn     Record each pass with \`record_pass_result(pass, score, findings)\`.
+###    start mfn block
+Record each completed pass using \`record_pass_result\` with named JSON
+arguments: pass, score, and findings.
+
+Allowed pass names, in order:
+context, ux, clarity, structure, accuracy, completeness, risk,
+formatting, design, delivery.
+
+The score must be a number from 0 to 1 based on the actual assessment.
+
+The findings array contains defects discovered by this verification pass,
+not routine statements that a check succeeded. If the completed assessment
+found no defects, use findings: []. Do not omit real defects to make a
+tool call succeed.
+
+Every finding object MUST contain:
+- severity: exactly "CRITICAL", "MAJOR", or "MINOR"
+- location: string
+- description: string explaining the defect
+- evidence: string containing supporting text or data
+- autoFixable: boolean
+- confidence: number from 0 to 1
+The suggestion field is optional.
+
+Example finding-object shape; replace the illustrative text with actual
+evidence and assessment:
+{
+  "severity": "MAJOR",
+  "location": "Section or report location",
+  "description": "Specific defect discovered during verification",
+  "evidence": "Actual supporting quotation or data",
+  "autoFixable": false,
+  "confidence": 0.8
+}
+
+### comment out mfn     Use the exact key "description"; do not substitute "message", "summary",
+### comment out mfn     "issue", or "finding". Do not use RED, YELLOW, GREEN, INFO, or NONE as
+### comment out mfn     severity values.
+### start block mfn
+For the Local provider, the record_pass_result tool exposes the finding
+description field as issue_text. Use issue_text for the defect explanation
+in tool arguments. Internally it is stored as description.
+
+For other providers, use description unless the actual tool schema says
+otherwise. Follow the actual tool schema for all other fields.
+
+Do not substitute message, summary, issue, or finding for the required
+defect-explanation field. Do not use RED, YELLOW, GREEN, INFO, or NONE as severity values.
+### end block mfn
+
+
+If the tool returns a validation error, the pass was NOT recorded.
+Correct the named field before retrying; do not repeat unchanged arguments.
+Record each pass once successfully, then proceed to the next pass.
+Recording a result does not replace performing the required check.
+### end mfn block
+
+
 After all 10, call \`compile_verification_report\`.
 
 The verification report includes a verdict (PASS / CONDITIONAL_PASS / FAIL) and

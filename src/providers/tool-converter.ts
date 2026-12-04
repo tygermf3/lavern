@@ -60,7 +60,26 @@ export function buildToolRegistry(tools: Array<SdkMcpToolDefinition<any>>): Tool
       // the tool stays callable, just without typed parameters.
       parameters = { type: 'object', properties: {}, additionalProperties: true };
     }
+// start mfn block
+if (t.name === 'record_pass_result') {
+  const properties = parameters.properties as
+    Record<string, any> | undefined;
+  const itemSchema = properties?.findings?.items;
 
+  if (itemSchema?.properties?.description) {
+    itemSchema.properties.issue_text =
+      itemSchema.properties.description;
+    delete itemSchema.properties.description;
+
+    if (Array.isArray(itemSchema.required)) {
+      itemSchema.required = itemSchema.required.map(
+        (key: string) =>
+          key === 'description' ? 'issue_text' : key
+      );
+    }
+  }
+}
+// end mfn block
     definitions.push({
       type: 'function' as const,
       function: {
@@ -78,7 +97,45 @@ export function buildToolRegistry(tools: Array<SdkMcpToolDefinition<any>>): Tool
     // Validate args with the same Zod shape we exposed to the model.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const schema = z.object(tool.inputSchema as any);
-    const parsed = schema.safeParse(args ?? {});
+    // comment out mfn      const parsed = schema.safeParse(args ?? {});
+// start mfn block
+let validationArgs = args ?? {};
+
+if (
+  name === 'record_pass_result' &&
+  Array.isArray(validationArgs.findings)
+) {
+  validationArgs = {
+    ...validationArgs,
+    findings: validationArgs.findings.map(finding => {
+      if (
+        finding === null ||
+        typeof finding !== 'object' ||
+        Array.isArray(finding)
+      ) {
+        return finding;
+      }
+
+      const item = { ...finding } as Record<string, unknown>;
+
+      if (
+        item.description === undefined &&
+        typeof item.issue_text === 'string'
+      ) {
+        item.description = item.issue_text;
+      }
+
+      delete item.issue_text;
+      return item;
+    }),
+  };
+}
+const parsed = schema.safeParse(validationArgs);
+// end mfn block
+
+
+
+
     if (!parsed.success) {
       const message = parsed.error.issues
         .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)

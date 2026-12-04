@@ -45,12 +45,13 @@ export interface DissentResolution {
 }
 
 /**
- * Default evidence gatherer. Knowledge base is local (no egress). Case law
- * goes out to CourtListener only under the same gate as the case-law tools:
- * anthropic provider + connector enabled — and `provider` MUST be the
- * engagement's EFFECTIVE provider (session.provider ?? config.provider), so
- * an EU-sovereign or local engagement never leaks clause context to a US
- * endpoint even on a globally-anthropic deployment.
+  * Default evidence gatherer. Knowledge base is local (no egress).
+ * CourtListener requires the connector to be enabled and either:
+ * - the Anthropic provider, or
+ * - the Local provider with LAVERN_LOCAL_ALLOW_COURTLISTENER=true.
+ * `provider` must be the engagement's EFFECTIVE provider.
+ * Other providers remain blocked. The question is sent to CourtListener
+ * and may contain matter-specific information.
  */
 export async function gatherEvidence(
   question: string,
@@ -90,7 +91,14 @@ export async function gatherEvidence(
     }
   }
 
-  if (provider === 'anthropic' && config.courtListener.enabled) {
+    const courtListenerAllowed =
+    provider === 'anthropic' ||
+    (
+      provider === 'local' &&
+      process.env.LAVERN_LOCAL_ALLOW_COURTLISTENER === 'true'
+    );
+
+  if (courtListenerAllowed && config.courtListener.enabled) {
     try {
       const res = await searchCaseLaw(question, { maxResults: 2, timeoutMs: 10_000 });
       if (!isConnectorError(res)) {

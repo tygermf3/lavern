@@ -158,7 +158,29 @@ export function getAssemblySystemPrompt(requestType: string): string {
  */
 export function buildAssemblyContext(session: SessionState, request?: LegalRequest): string {
   const parts: string[] = [];
+// start mfn block
+  // begin mfn full-bench assembly evidence
+  if (session.workflowTemplateId === 'full-bench') {
+    parts.push('# FULL BENCH RECORDED EVIDENCE');
+    parts.push(
+      'The following records are evidence for the legal review package. ' +
+      'Role labels are recorded attribution, not proof that independent ' +
+      'agents executed. Do not invent missing workstreams or reports.'
+    );
 
+    parts.push('## Workflow State and Handoffs');
+    parts.push(JSON.stringify(session.genericWorkflow ?? null, null, 2));
+
+    parts.push('## Findings with Recorded Metadata');
+    parts.push(JSON.stringify(session.debate.findings, null, 2));
+
+    parts.push('## Recorded Debate Resolutions');
+    parts.push(JSON.stringify(session.debate.resolutions, null, 2));
+
+    parts.push('');
+  }
+  // end mfn full-bench assembly evidence
+//end mfn block
   // ── Original Request ──
   parts.push('# ORIGINAL REQUEST');
   if (request?.requestText) {
@@ -223,23 +245,92 @@ export function buildAssemblyContext(session: SessionState, request?: LegalReque
   }
 
   // ── Verification Results ──
-  if (session.verificationResults.length > 0) {
-    parts.push('# VERIFICATION RESULTS');
-    for (const v of session.verificationResults) {
-      const status = v.passed ? 'PASSED' : 'FAILED';
-      parts.push(`- ${v.verificationType} verification (${v.verifierRole}): ${status}`);
-      if (v.findings.length > 0) {
-        parts.push(`  Details: ${v.findings.join('; ')}`);
-      }
+// start comment out block mfn
+// //  if (session.verificationResults.length > 0) {
+//    parts.push('# VERIFICATION RESULTS');
+//    for (const v of session.verificationResults) {
+//      const status = v.passed ? 'PASSED' : 'FAILED';
+//      parts.push(`- ${v.verificationType} verification (${v.verifierRole}): ${status}`);
+//      if (v.findings.length > 0) {
+//        parts.push(`  Details: ${v.findings.join('; ')}`);
+//      }
+//    }
+//    parts.push('');
+//  } else {
+//    parts.push('# ⚠️ WARNING: NO VERIFICATION');
+//    parts.push('No verification passes were run during analysis. The findings below are UNVERIFIED.');
+//    parts.push('Apply extra rigor: cross-reference claims against the source document, be conservative');
+//    parts.push('in your assessments, and flag any findings you cannot independently confirm.');
+//    parts.push('');
+//  }
+// end comment out block mfn
+// start add block mfn
+// ── Verification Results ──
+if (session.verificationResults.length > 0) {
+  parts.push('# VERIFICATION RESULTS');
+  for (const v of session.verificationResults) {
+    const status = v.passed ? 'PASSED' : 'FAILED';
+    parts.push(`- ${v.verificationType} verification (${v.verifierRole}): ${status}`);
+    if (v.findings.length > 0) {
+      parts.push(` Details: ${v.findings.join('; ')}`);
     }
-    parts.push('');
-  } else {
-    parts.push('# ⚠️ WARNING: NO VERIFICATION');
-    parts.push('No verification passes were run during analysis. The findings below are UNVERIFIED.');
-    parts.push('Apply extra rigor: cross-reference claims against the source document, be conservative');
-    parts.push('in your assessments, and flag any findings you cannot independently confirm.');
-    parts.push('');
   }
+  parts.push('');
+}
+
+// ── Ten-Pass Verification Record ──
+if (session.verificationPassResults.length > 0) {
+  parts.push('# TEN-PASS VERIFICATION RECORD');
+  parts.push(
+    'These are recorded pipeline results, not independent proof of legal accuracy.'
+  );
+
+  for (const p of session.verificationPassResults) {
+    parts.push(
+      `- ${p.pass}: score ${p.score}; findings ${p.findingsCount}; ` +
+      `critical ${p.criticalCount}; major ${p.majorCount}; minor ${p.minorCount}`
+    );
+  }
+
+  if (session.verification) {
+    parts.push('Compiled verification result:');
+    parts.push(JSON.stringify(session.verification, null, 2));
+  } else {
+    parts.push('No compiled ten-pass verification report is available.');
+  }
+
+  parts.push(
+    'For a review report, include a Verification Summary section containing ' +
+    'the recorded pass scores, finding counts, and compiled pass/fail status. ' +
+    'Do not invent missing results, claim independent verification, or infer ' +
+    'a PASS or CONDITIONAL PASS verdict from a boolean alone.'
+  );
+  parts.push('');
+} else if (session.verification) {
+  parts.push('# COMPILED VERIFICATION RESULT');
+  parts.push(JSON.stringify(session.verification, null, 2));
+  parts.push(
+    'Individual ten-pass records are unavailable. Do not invent them.'
+  );
+  parts.push('');
+}
+
+if (
+  session.verificationResults.length === 0 &&
+  session.verificationPassResults.length === 0 &&
+  !session.verification
+) {
+  parts.push('# WARNING: NO RECORDED VERIFICATION');
+  parts.push(
+    'No verification results or compiled verification report are available.'
+  );
+  parts.push(
+    'Cross-reference claims against the source document, be conservative ' +
+    'in your assessments, and flag claims you cannot confirm.'
+  );
+  parts.push('');
+}
+// end add block mfn
 
   // ── Gate Decisions ──
   if (session.gateDecisions.length > 0) {
