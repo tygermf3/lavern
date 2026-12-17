@@ -204,6 +204,7 @@ const caseLawTools = [
 const statutoryLawTools = [
   'mcp__shem__search_federal_bills',
   'mcp__shem__get_bill_details',
+  'mcp__shem__search_state_bills',
 ];
 
 // Corporate filings tools: Public disclosures (SEC EDGAR)

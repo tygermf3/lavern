@@ -43,7 +43,7 @@ export function createCaseLawTools(session: SessionState) {
       query: z.string().min(1).max(500)
         .describe('What to search for — a legal issue, doctrine, party name, or quoted phrase (e.g. "qualified immunity excessive force", "Brown v. Board", "negligent infliction emotional distress California")'),
       court: z.string().optional()
-        .describe('Optional CourtListener court id to restrict results, e.g. "scotus" (Supreme Court), "ca9" (9th Circuit). Omit to search all courts.'),
+        .describe('Optional CourtListener court id (or space-separated list of ids) to restrict results. Federal examples: "scotus" (Supreme Court), "ca9" (9th Cir), "ca4" (4th Cir), "azd" (D. Ariz.), "mdd" (D. Md.). State appellate examples: "ariz" (AZ Supreme Court), "arizctapp" (AZ Court of Appeals), "ariz arizctapp" (all AZ appellate), "md" (Supreme Court of Maryland), "mdctspecapp" (Appellate Court of Maryland), "md mdctspecapp" (all MD appellate). Omit to search all federal and 50-state courts.'),
       max_results: z.number().min(1).max(20).optional()
         .describe('Maximum number of opinions to return (default: 5)'),
     },

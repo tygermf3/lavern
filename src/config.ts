@@ -144,6 +144,14 @@ export const config = {
     enabled: (process.env.LAVERN_SEC_EDGAR_ENABLED ?? 'true') !== 'false',
   },
 
+  // OpenStates & LegiScan: 50-state legislation & bills (e.g., Arizona, Maryland)
+  stateLegislation: {
+    openstatesApiKey: process.env.OPENSTATES_API_KEY ?? '',
+    legiscanApiKey: process.env.LEGISCAN_API_KEY ?? '',
+    openstatesBaseUrl: process.env.OPENSTATES_BASE_URL ?? 'https://v3.openstates.org',
+    enabled: (process.env.LAVERN_STATE_LEGISLATION_ENABLED ?? 'true') !== 'false',
+  },
+
   // ── Hivemind (adaptive per-agent model routing) ──────────────────────
   // When ENABLED, the engine overrides each agent's model per engagement with
   // the best-measured choice and occasionally explores alternatives to learn.

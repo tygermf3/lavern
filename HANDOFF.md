@@ -1,23 +1,21 @@
 # Lavern — Handoff
 
 ## Current Status
-- Legal MCP and skills migration complete.
-- Added `.agents/` workspace rules (`legal-rigor.md`, `connector-guidelines.md`) and skill (`lavern-legal-ops`).
-- Added live native connectors for Congress.gov (`us-legal.ts`) and SEC EDGAR (`sec-edgar.ts`).
-- Exposed statutory and corporate filing tools in Shem MCP server (`server.ts`) and wired permissions into `src/agents/definitions.ts`.
+- Working on local branch `feat/legal-mcp-migration` (`main` untouched at `5e8f310`).
+- Stage 1 (1,799/1,799 Vitest tests under Node 24), Stage 2 (11/11 connector/MCP/gate checks), and Stage 3 (4/4 live ground-truth audit) all PASSED.
+- Added Arizona & Maryland state appellate court guidance (`case-law.ts`), native 50-state legislation connector (`state-legislation.ts` via OpenStates), and Trellis Law AZ/MD trial-court coverage documentation.
 
 ## Key Paths & Env Vars
-- Workspace root: `C:\dev\local\lavern`
-- Workspace rules: `C:\dev\local\lavern\.agents\rules\`
-- Workspace skills: `C:\dev\local\lavern\.agents\skills\lavern-legal-ops\`
-- Connectors: `C:\dev\local\lavern\src\connectors\` (`courtlistener.ts`, `us-legal.ts`, `sec-edgar.ts`)
-- MCP Tools: `C:\dev\local\lavern\src\mcp\tools\` (`case-law.ts`, `statutory-law.ts`, `corporate-filings.ts`)
-- Env keys: `CONGRESS_API_KEY`, `GOVINFO_API_KEY`, `SEC_EDGAR_USER_AGENT`, `COURTLISTENER_API_TOKEN`
+- Workspace root: `C:\dev\local\lavern` (run under `C:\Users\Neuland_Mike\node24`)
+- Workspace rules & skill: `C:\dev\local\lavern\.agents\rules\`, `C:\dev\local\lavern\.agents\skills\lavern-legal-ops\SKILL.md`
+- Connectors: `C:\dev\local\lavern\src\connectors\` (`courtlistener.ts`, `us-legal.ts`, `state-legislation.ts`, `sec-edgar.ts`)
+- MCP Tools: `C:\dev\local\lavern\src\mcp\tools\` (`case-law.ts`, `statutory-law.ts`, `state-legislation.ts`, `corporate-filings.ts`)
+- Env keys: `COURTLISTENER_API_TOKEN`, `CONGRESS_API_KEY`, `GOVINFO_API_KEY`, `OPENSTATES_API_KEY`, `LEGISCAN_API_KEY`, `SEC_EDGAR_USER_AGENT`
 
 ## Key Decisions / Gotchas
-- All connectors follow the read-only contract with 15s timeout, typed `ConnectorError`, and canonical URL provenance.
-- Specialist agents (`legal-researcher`, `litigation-partner`, `regulatory-counsel`, `paralegal`, etc.) now have active tool permissions for case law, federal bills, and SEC filings.
+- Always run Lavern and `vitest` under `C:\Users\Neuland_Mike\node24` (matches `better-sqlite3` ABI 137).
+- Trellis Law (`trellis-law_mcp`, OAuth-managed at `https://mcp.trellis.law/gemini`) covers all 15 AZ counties (with indexed docs) and all 24 MD jurisdictions for state trial courts & judge analytics via Antigravity.
 
 ## Next Steps
-1. Push migration commit to GitHub (`git@github.com:tygermf3/lavern.git`).
-2. Run an end-to-end legal research session using `npm run dev` or the Vite UI.
+1. Optionally test AZ/MD state case law + state bills in the live UI (`http://localhost:5173/`).
+2. Merge `feat/legal-mcp-migration` into `main` and push via terminal when ready.

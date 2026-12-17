@@ -58,6 +58,8 @@ import { createCaseLawTools } from './tools/case-law.js';
 import { createStatutoryLawTools } from './tools/statutory-law.js';
 // Connectors: live public company filings via SEC EDGAR
 import { createCorporateFilingsTools } from './tools/corporate-filings.js';
+// Connectors: live 50-state legislation & bills via OpenStates (AZ, MD, etc.)
+import { createStateLegislationTools } from './tools/state-legislation.js';
 // Dissent Mode: independent multi-model panel on a hard clause
 import { createDissentTools } from './tools/dissent.js';
 import type { SessionState } from '../session/session-state.js';
@@ -112,6 +114,8 @@ export function buildShemTools(session: SessionState, template?: WorkflowTemplat
     ...createStatutoryLawTools(session),
     // Connectors: live SEC EDGAR company filings (10-K, 10-Q, 8-K)
     ...createCorporateFilingsTools(session),
+    // Connectors: live 50-state legislation & bills via OpenStates
+    ...createStateLegislationTools(session),
     // Dissent Mode: independent multi-model panel that surfaces disagreement
     ...createDissentTools(session),
     // Handoff Templates — structured phase-transition summaries

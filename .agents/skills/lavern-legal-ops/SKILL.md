@@ -26,9 +26,22 @@ Lavern interfaces with external legal repositories using a 3-tier pattern:
 
 | Domain | Connector | Upstream Provider | Primary Tools |
 | :--- | :--- | :--- | :--- |
-| **Case Law** | `src/connectors/courtlistener.ts` | CourtListener v4 API | `search_case_law`, `lookup_citation` |
-| **Statutes & Bills** | `src/connectors/us-legal.ts` | Congress.gov & GovInfo | `search_statutes`, `search_bills` |
-| **Securities & Filings** | `src/connectors/sec-edgar.ts` | SEC EDGAR REST API | `search_sec_filings`, `get_company_filings` |
+| **Federal & State Appellate Case Law** | `src/connectors/courtlistener.ts` | CourtListener v4 API | `search_case_law`, `lookup_citation` |
+| **Federal Statutes & Bills** | `src/connectors/us-legal.ts` | Congress.gov & GovInfo | `search_federal_bills`, `get_bill_details` |
+| **50-State Legislation & Bills** | `src/connectors/state-legislation.ts` | OpenStates v3 API | `search_state_bills` |
+| **Securities & Filings** | `src/connectors/sec-edgar.ts` | SEC EDGAR REST API | `search_company_filings`, `lookup_sec_cik` |
+| **State Trial Courts & Judge Analytics** | Antigravity Global MCP (`trellis-law_mcp`) | Trellis Law (`https://mcp.trellis.law/gemini`) | `search_cases`, `search_documents`, `get_judge_profile`, `get_judge_analytics` |
+
+## Arizona & Maryland Jurisdiction Reference
+
+- **Arizona (`AZ`):**
+  - *Appellate & Federal Case Law (CourtListener):* `ariz` (AZ Supreme Court), `arizctapp` (AZ Court of Appeals), `ariztaxct` (AZ Tax Court), `azd` (D. Ariz.), `ca9` (9th Cir.)
+  - *State Bills (OpenStates):* `search_state_bills(state: "AZ", query: ...)`
+  - *State Trial Courts (Trellis Law MCP):* All **15 Arizona counties** (Maricopa, Pima, Pinal, Yavapai, etc.) — civil cases, indexed documents, judge bios & analytics, motions/issues.
+- **Maryland (`MD`):**
+  - *Appellate & Federal Case Law (CourtListener):* `md` (Supreme Court of Maryland), `mdctspecapp` (Appellate Court of Maryland), `mdd` (D. Md.), `ca4` (4th Cir.)
+  - *State Bills (OpenStates):* `search_state_bills(state: "MD", query: ...)`
+  - *State Trial Courts (Trellis Law MCP):* All **24 Maryland jurisdictions** (Baltimore City, Baltimore County, Montgomery, Anne Arundel, Prince George's, Howard, Frederick, etc.) — civil, family & probate cases, judge bios & analytics, motions/issues (indexed docs in Frederick & Howard).
 
 ## Validation & Testing Protocol
 
