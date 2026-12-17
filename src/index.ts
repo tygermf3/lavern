@@ -62,6 +62,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import { config } from './config.js';
+import { checkLocalReady, isRemoteOpenAICompat } from './providers/local.js';
 
 // ── Pre-flight Checks ──────────────────────────────────────────────────
 
@@ -82,29 +83,18 @@ async function runPreflightChecks(options: { port?: number; requireApiKey?: bool
     if (provider === 'local') {
       const url = config.local.baseUrl;
       const model = config.local.defaultModel;
-      let ok = false;
-      let detail = '';
-      try {
-        const controller = new AbortController();
-        const t = setTimeout(() => controller.abort(), 3000);
-        const res = await fetch(`${url.replace(/\/$/, '')}/api/tags`, { signal: controller.signal });
-        clearTimeout(t);
-        if (res.ok) {
-          const data = await res.json() as { models?: Array<{ name?: string }> };
-          const names = (data.models ?? []).map(m => m.name ?? '');
-          if (names.some(n => n === model || n.startsWith(`${model}:`))) {
-            ok = true;
-            detail = `${model} ready at ${url}`;
-          } else {
-            detail = `Ollama running but ${model} not pulled. Run: ollama pull ${model}`;
-          }
-        } else {
-          detail = `Ollama responded HTTP ${res.status} at ${url}`;
-        }
-      } catch (err) {
-        detail = `Ollama unreachable at ${url} — is the menu-bar app running?`;
-      }
-      results.push({ check: 'Ollama (local model)', ok, detail });
+      const err = await checkLocalReady(model);
+      const isRemote = isRemoteOpenAICompat(url);
+      const label = /openrouter\.ai/i.test(url)
+        ? 'OpenRouter (OpenAI-compat)'
+        : isRemote
+          ? 'OpenAI-compatible endpoint'
+          : 'Ollama (local model)';
+      results.push({
+        check: label,
+        ok: !err,
+        detail: err ?? `${model} ready at ${url}`,
+      });
     } else if (provider === 'mistral') {
       const mk = config.mistral.apiKey;
       results.push({
@@ -324,11 +314,23 @@ async function main(): Promise<void> {
     if (provider === 'local') {
       const url = config.local.baseUrl;
       const model = config.local.defaultModel;
+      const isOpenRouter = /openrouter\.ai/i.test(url);
+      const isRemote = isRemoteOpenAICompat(url);
+      const title = isOpenRouter
+        ? 'OPENROUTER MODE — OpenAI-compatible cloud inference'
+        : isRemote
+          ? 'OPENAI-COMPAT MODE — remote inference endpoint'
+          : 'LOCAL MODE — on-device inference via Ollama';
+      const costNote = isOpenRouter
+        ? 'OpenRouter (:free or metered per model)'
+        : isRemote
+          ? 'Remote endpoint'
+          : '$0.00/run — nothing leaves this machine';
       console.log('╔══════════════════════════════════════════════════════════════╗');
-      console.log('║  LOCAL MODE — on-device inference via Ollama                ║');
+      console.log(`║  ${title.padEnd(59)} ║`);
       console.log(`║  Endpoint: ${url.padEnd(48)} ║`);
       console.log(`║  Model:    ${model.padEnd(48)} ║`);
-      console.log('║  Cost:     $0.00/run — nothing leaves this machine          ║');
+      console.log(`║  Cost:     ${costNote.padEnd(48)} ║`);
       console.log('╚══════════════════════════════════════════════════════════════╝\n');
     } else if (provider === 'mistral') {
       console.log('╔══════════════════════════════════════════════════════════════╗');

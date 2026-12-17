@@ -13,7 +13,7 @@ import { validateDeliverable } from '../assembly/validate-deliverable.js';
 import { stripProcessText } from '../assembly/document-assembler.js';
 import { eventTimestamp } from '../events/event-bus.js';
 import { config } from '../config.js';
-import { localChat } from './local.js';
+import { localChat, isRemoteOpenAICompat } from './local.js';
 import type { SessionState } from '../session/session-state.js';
 import type { LegalRequest } from '../types/index.js';
 import { createLogger } from '../utils/logger.js';
@@ -109,10 +109,12 @@ FAIL: [one sentence explaining why]`;
       // Local mode doesn't have a separate small/cheap model — same model
       // for orchestration, assembly, and quality gate. Slower than Mistral
       // path, but $0 and on-device.
-      model: config.local.defaultModel,
+      model: config.local.routerModel || config.local.defaultModel,
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
-      maxTokens: 200,
+      // Give reasoning models (e.g. Nemotron Ultra, GLM-5.3) headroom for thinking
+      // tokens so they don't exhaust max_tokens before emitting PASS / FAIL.
+      maxTokens: isRemoteOpenAICompat() ? 2048 : 512,
     });
 
     const responseText = (result.message.content ?? '').trim();
@@ -243,7 +245,7 @@ logger.info('Assembly context diagnostic', {
 
   let totalAssemblyCost = 0;
   const rejectionReasons: string[] = [];
-  const model = config.local.defaultModel;
+  const model = config.local.assemblyModel || config.local.defaultModel;
 
   for (let attempt = 1; attempt <= MAX_ASSEMBLY_ATTEMPTS; attempt++) {
     try {
@@ -263,7 +265,7 @@ logger.info('Assembly context diagnostic', {
           { role: 'user', content: assemblyContext },
         ],
         temperature: 0.1,
-        maxTokens: 16384,
+        maxTokens: isRemoteOpenAICompat() ? 32768 : 16384,
       });
 
       let assembledText = (result.message.content ?? '').trim();

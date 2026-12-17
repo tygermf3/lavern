@@ -455,7 +455,16 @@ export function App() {
 
       console.error('[QuickStart] Session creation failed:', res.status, data);
       sessionStorage.removeItem('shem-session-id');
-      setErrorToast('Something went wrong. Please try again.');
+      const baseMsg = typeof data?.error === 'string'
+        ? data.error
+        : typeof data?.message === 'string'
+          ? data.message
+          : null;
+      const firstDetail = Array.isArray(data?.details) && data.details.length > 0
+        ? `${data.details[0].path ? `${data.details[0].path}: ` : ''}${data.details[0].message ?? ''}`
+        : null;
+      const serverMsg = baseMsg && firstDetail ? `${baseMsg} — ${firstDetail}` : baseMsg;
+      setErrorToast(serverMsg ? `Error (${res.status}): ${serverMsg}` : 'Something went wrong. Please try again.');
     } catch {
       console.error('[QuickStart] API unreachable');
       sessionStorage.removeItem('shem-session-id');

@@ -110,6 +110,7 @@ export const config = {
   // Quality is materially lower than Claude; use Anthropic for serious
   // matters.
   local: {
+    apiKey: process.env.LAVERN_LOCAL_API_KEY ?? process.env.OPENROUTER_API_KEY ?? '',
     baseUrl: process.env.LAVERN_LOCAL_URL ?? 'http://localhost:11434',
     defaultModel: process.env.LAVERN_LOCAL_DEFAULT_MODEL ?? 'gemma3:4b',
     routerModel: process.env.LAVERN_LOCAL_ROUTER_MODEL ?? 'gemma3:4b',

@@ -23,7 +23,7 @@ import { eventTimestamp } from '../events/event-bus.js';
 import { assessCompletion, markIncomplete } from '../workflows/completion.js';
 import { handleSessionError } from '../utils/error-recovery.js';
 import { config } from '../config.js';
-import { localChat } from './local.js';
+import { localChat, isRemoteOpenAICompat } from './local.js';
 import { buildToolRegistry } from './tool-converter.js';
 import { assembleLocalDocument } from './local-assembler.js';
 import { existsSync, readFileSync } from 'fs';
@@ -793,10 +793,14 @@ function buildPromptFromRequest(
     }
   }
 
-  // v0.14.5 — embed full document text inline (Local large has 128k context, so use a tighter budget)
+  // v0.14.5 — embed full document text inline
+  // Local Ollama models use a tighter budget (50k/110k); remote OpenAI-compatible
+  // endpoints (e.g. OpenRouter 1M-context models) get generous headroom so multi-doc
+  // packets aren't truncated or skipped.
   if (session.documents.length > 0) {
-    const PER_DOC_BUDGET = 50_000;
-    const TOTAL_BUDGET   = 110_000;
+    const isRemote = isRemoteOpenAICompat();
+    const PER_DOC_BUDGET = isRemote ? 600_000 : 50_000;
+    const TOTAL_BUDGET   = isRemote ? 1_500_000 : 110_000;
     let remaining = TOTAL_BUDGET;
 
     parts.push('\n══════════════════════════════════════════════════════════════');

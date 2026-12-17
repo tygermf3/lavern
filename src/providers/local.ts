@@ -33,16 +33,40 @@ const DEFAULT_LOCAL_PRICING = { input: 0, output: 0 };
 
 let _client: OpenAI | null = null;
 
+/** Resolve the OpenAI-compatible base URL without double-appending /v1. */
+export function resolveLocalOpenAIBaseUrl(rawUrl: string = config.local.baseUrl): string {
+  const trimmed = rawUrl.replace(/\/+$/, '');
+  return trimmed.endsWith('/v1') ? trimmed : `${trimmed}/v1`;
+}
+
+/** True when configured against a remote OpenAI-compatible endpoint (e.g. OpenRouter) rather than local Ollama. */
+export function isRemoteOpenAICompat(rawUrl: string = config.local.baseUrl): boolean {
+  if (config.local.apiKey) return true;
+  const trimmed = rawUrl.replace(/\/+$/, '');
+  if (trimmed.endsWith('/v1')) return true;
+  return !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(trimmed);
+}
+
 /**
- * Get the local Ollama client (lazy-initialized).
- * Uses OpenAI SDK with Ollama's base URL + a dummy API key (Ollama
- * accepts any non-empty key for OpenAI-compat mode).
+ * Get the local / OpenAI-compatible client (lazy-initialized).
+ * Supports both local Ollama (dummy key) and OpenAI-compatible endpoints
+ * like OpenRouter (via LAVERN_LOCAL_API_KEY or OPENROUTER_API_KEY).
  */
 export function getLocalClient(): OpenAI {
   if (!_client) {
+    const baseURL = resolveLocalOpenAIBaseUrl();
+    const isOpenRouter = /openrouter\.ai/i.test(baseURL);
     _client = new OpenAI({
-      apiKey: 'ollama',                                   // any non-empty string
-      baseURL: `${config.local.baseUrl.replace(/\/$/, '')}/v1`,
+      apiKey: config.local.apiKey || 'ollama',
+      baseURL,
+      ...(isOpenRouter
+        ? {
+            defaultHeaders: {
+              'HTTP-Referer': config.baseUrl,
+              'X-Title': 'Lavern',
+            },
+          }
+        : {}),
     });
   }
   return _client;
@@ -51,10 +75,40 @@ export function getLocalClient(): OpenAI {
 // ── Health check (call before dispatch) ────────────────────────────────
 
 /**
- * Probe the Ollama daemon to confirm it's reachable + the model is
- * loaded. Returns null on success, or an error message string.
+ * Probe the configured endpoint to confirm it's reachable.
+ * - Local Ollama: checks /api/tags and verifies the model is pulled.
+ * - Remote OpenAI-compatible (e.g. OpenRouter): verifies API key (if OpenRouter)
+ *   and probes GET /models.
+ * Returns null on success, or an error message string.
  */
 export async function checkLocalReady(modelName?: string): Promise<string | null> {
+  if (isRemoteOpenAICompat()) {
+    const baseUrl = resolveLocalOpenAIBaseUrl();
+    if (/openrouter\.ai/i.test(baseUrl) && !config.local.apiKey) {
+      return 'OPENROUTER_API_KEY (or LAVERN_LOCAL_API_KEY) is missing. Add your OpenRouter key to .env and restart.';
+    }
+    const url = `${baseUrl}/models`;
+    try {
+      const controller = new AbortController();
+      const t = setTimeout(() => controller.abort(), 6000);
+      const headers: Record<string, string> = {};
+      if (config.local.apiKey) {
+        headers['Authorization'] = `Bearer ${config.local.apiKey}`;
+      }
+      const res = await fetch(url, { headers, signal: controller.signal });
+      clearTimeout(t);
+      if (res.status === 401 || res.status === 403) {
+        return `Endpoint rejected API key (HTTP ${res.status}) at ${url}. Check OPENROUTER_API_KEY / LAVERN_LOCAL_API_KEY in .env.`;
+      }
+      if (!res.ok) {
+        return `OpenAI-compatible endpoint responded HTTP ${res.status} at ${url}.`;
+      }
+      return null;
+    } catch (err) {
+      return `OpenAI-compatible endpoint unreachable at ${url} — ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+
   const url = `${config.local.baseUrl.replace(/\/$/, '')}/api/tags`;
   try {
     const controller = new AbortController();
@@ -138,9 +192,40 @@ export async function localChat(options: LocalChatOptions): Promise<LocalChatRes
     });
   }
 
-  const response = await client.chat.completions.create(requestBody, {
-    timeout: options.timeoutMs ?? 3_600_000,
-  });
+  const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+  const MAX_RETRIES = 3;
+  let response: OpenAI.Chat.Completions.ChatCompletion | undefined;
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      response = await client.chat.completions.create(requestBody, {
+        timeout: options.timeoutMs ?? 3_600_000,
+      });
+      break;
+    } catch (err) {
+      lastError = err;
+      const status =
+        err && typeof err === 'object' && 'status' in err && typeof (err as { status: unknown }).status === 'number'
+          ? (err as { status: number }).status
+          : undefined;
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      const retryable =
+        (status !== undefined && RETRYABLE_STATUS.has(status)) ||
+        msg.includes('rate limit') ||
+        msg.includes('temporarily') ||
+        msg.includes('econnreset') ||
+        msg.includes('fetch failed');
+      if (!retryable || attempt >= MAX_RETRIES) {
+        throw err;
+      }
+      const delayMs = Math.min(2000 * Math.pow(2, attempt), 15_000);
+      await new Promise(resolve => setTimeout(resolve, delayMs));
+    }
+  }
+  if (!response) {
+    throw lastError ?? new Error('Local / OpenAI-compatible request failed without a response.');
+  }
   // end mfn request typing compatibility block
   if (!response.choices || response.choices.length === 0) {
     throw new Error('Local Ollama returned no choices — response may have been filtered or empty.');

@@ -87,6 +87,7 @@ export async function startApiServer(port: number): Promise<void> {
   const isProd = config.isProduction;
   const fastify = Fastify({
     trustProxy: config.trustProxy,
+    bodyLimit: 25 * 1024 * 1024, // 25 MB for multi-document JSON payloads on POST /api/sessions
     disableRequestLogging: true,
     logger: {
       level: config.logLevel === 'debug' ? 'debug' : 'info',

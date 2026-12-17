@@ -195,10 +195,21 @@ export function buildAssemblyContext(session: SessionState, request?: LegalReque
     parts.push('# SOURCE DOCUMENTS');
     for (const doc of session.documents) {
       parts.push(`## ${doc.name}`);
-      // Include full text from sections
-      for (const section of doc.sections) {
-        if (section.heading) parts.push(`### ${section.heading}`);
-        parts.push(section.content);
+      // Include full text from sections, falling back to fullText when no
+      // legal-style headings were detected (e.g. Markdown '#' docs or short PDFs).
+      if (doc.sections.length > 0) {
+        for (const section of doc.sections) {
+          if (section.heading) parts.push(`### ${section.heading}`);
+          parts.push(section.content);
+          parts.push('');
+        }
+      } else if (doc.fullText) {
+        const MAX_FALLBACK_CHARS = 100_000;
+        parts.push(
+          doc.fullText.length > MAX_FALLBACK_CHARS
+            ? doc.fullText.slice(0, MAX_FALLBACK_CHARS) + '\n\n[…truncated…]'
+            : doc.fullText,
+        );
         parts.push('');
       }
     }
