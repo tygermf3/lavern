@@ -18,6 +18,8 @@ import { runDissent } from './dissent.js';
 import type { DissentResult, DissentVerdict, PanelMember } from './dissent.js';
 import { searchKnowledgeBase } from '../knowledge-base/retriever.js';
 import { searchCaseLaw, isConnectorError } from '../connectors/courtlistener.js';
+import { searchOfflineLaw, isConnectorError as isOfflineError } from '../connectors/open-us-law.js';
+import { searchVaquillStatutes, isConnectorError as isVaquillError } from '../connectors/vaquill.js';
 import { getPrecedents } from './precedents.js';
 import { config } from '../config.js';
 import { createLogger } from '../utils/logger.js';
@@ -97,6 +99,42 @@ export async function gatherEvidence(
       provider === 'local' &&
       process.env.LAVERN_LOCAL_ALLOW_COURTLISTENER === 'true'
     );
+
+  // Local air-gapped codified statutes & regulations (Open US Law SQLite FTS5 — zero egress)
+  let offlineStatutesFound = 0;
+  try {
+    const offlineHits = searchOfflineLaw(question, { limit: 2 });
+    if (!isOfflineError(offlineHits)) {
+      for (const s of offlineHits) {
+        const label = s.citation || s.title || `${s.jurisdiction} ${s.docType}`;
+        out.push({
+          source: `Statute (${s.jurisdiction} ${s.docType}): ${label}`,
+          snippet: s.snippet.replace(/\s+/g, ' ').trim().slice(0, 500),
+        });
+        offlineStatutesFound++;
+      }
+    }
+  } catch (err) {
+    logger.warn('offline statute evidence lookup failed', { err: (err as Error).message });
+  }
+
+  // Live Vaquill codified statutes fallback when egress is permitted and offline index had 0 matches
+  if (offlineStatutesFound === 0 && courtListenerAllowed && config.vaquill.enabled && config.vaquill.apiKey) {
+    try {
+      const vaqHits = await searchVaquillStatutes(question, { limit: 2, excludeRepealed: true, timeoutMs: 10_000 });
+      if (!isVaquillError(vaqHits)) {
+        for (const v of vaqHits) {
+          if (!v.excerpt) continue;
+          out.push({
+            source: `Statute (${v.state}): ${v.citation} — ${v.title}`,
+            snippet: v.excerpt.replace(/\s+/g, ' ').trim().slice(0, 500),
+          });
+        }
+      }
+    } catch (err) {
+      logger.warn('vaquill statute evidence lookup failed', { err: (err as Error).message });
+    }
+  }
 
   if (courtListenerAllowed && config.courtListener.enabled) {
     try {

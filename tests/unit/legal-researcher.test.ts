@@ -18,8 +18,8 @@ describe('Legal Research Agent', () => {
       expect(agentDefinitions['legal-researcher'].model).toBe('opus');
     });
 
-    it('should have maxTurns of 10', () => {
-      expect(agentDefinitions['legal-researcher'].maxTurns).toBe(10);
+    it('should have maxTurns of 14', () => {
+      expect(agentDefinitions['legal-researcher'].maxTurns).toBe(14);
     });
 
     it('should have read-only tools', () => {

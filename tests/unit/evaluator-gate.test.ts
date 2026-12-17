@@ -210,8 +210,8 @@ describe('Evaluator Gate', () => {
       expect(agentDefinitions['evaluator'].tools).toContain('mcp__shem__record_evaluation_result');
     });
 
-    it('evaluator should have maxTurns of 6', () => {
-      expect(agentDefinitions['evaluator'].maxTurns).toBe(6);
+    it('evaluator should have maxTurns of 10', () => {
+      expect(agentDefinitions['evaluator'].maxTurns).toBe(10);
     });
 
     it('contract-reviewer agent should exist', () => {

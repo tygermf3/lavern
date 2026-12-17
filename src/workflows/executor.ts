@@ -33,6 +33,7 @@ import { assembleDocument } from '../assembly/document-assembler.js';
 import { preArchiveSessionRow, updateArchivedDocument } from '../db/database.js';
 import { config } from '../config.js';
 import { runMistralWorkflow } from '../providers/mistral-executor.js';
+import { AUTHORITY_WATERFALL_PROMPT } from '../connectors/authority-waterfall.js';
 import { runLocalWorkflow } from '../providers/local-executor.js';
 import { checkLocalReady } from '../providers/local.js';
 import { existsSync, readFileSync } from 'fs';
@@ -364,7 +365,7 @@ export async function runGenericWorkflow(
         systemPrompt: {
           type: 'preset',
           preset: 'claude_code',
-          append: soulPrefix + personalityPrefix + template.orchestratorPrompt,
+          append: soulPrefix + personalityPrefix + template.orchestratorPrompt + (template.id === 'tabulate' ? '' : '\n' + AUTHORITY_WATERFALL_PROMPT),
         },
         allowedTools: template.availableTools,
         agents: filteredAgents,

@@ -23,6 +23,7 @@ import { eventTimestamp } from './events/event-bus.js';
 import { streamMessages } from './utils/stream-messages.js';
 import { planEngagementRouting, recordEngagementOutcome } from './orchestration/record-engagement-routing.js';
 import { handleSessionError } from './utils/error-recovery.js';
+import { LEGAL_CONNECTOR_TOOLS, AUTHORITY_WATERFALL_PROMPT } from './connectors/authority-waterfall.js';
 import { config } from './config.js';
 import type { DocumentContext } from './types/index.js';
 import type { GateResolver } from './gates/gate-resolver.js';
@@ -153,10 +154,11 @@ Produce the complete dual-artifact output with full audit trail.
       systemPrompt: {
         type: 'preset',
         preset: 'claude_code',
-        append: orchestratorPrompt,
+        append: orchestratorPrompt + '\n' + AUTHORITY_WATERFALL_PROMPT,
       },
       allowedTools: [
         'Read', 'Grep', 'Glob', 'Task', 'TodoWrite',
+        ...LEGAL_CONNECTOR_TOOLS,
         // Workflow engine
         'mcp__shem__get_current_step',
         'mcp__shem__advance_step',

@@ -10,6 +10,7 @@
 import type { WorkflowTemplate } from '../../types/workflow.js';
 import { workflowRegistry } from '../registry.js';
 import { orchestratorVerificationPrompt } from '../../agents/prompts/orchestrator-verification.js';
+import { LEGAL_CONNECTOR_TOOLS } from '../../connectors/authority-waterfall.js';
 
 export const verificationTemplate: WorkflowTemplate = {
   id: 'verification',
@@ -92,6 +93,8 @@ export const verificationTemplate: WorkflowTemplate = {
     'mcp__shem__search_knowledge_base',
     'mcp__shem__list_knowledge_base_collections',
     'mcp__shem__get_knowledge_base_entry',
+    // Live & offline primary-law connectors
+    ...LEGAL_CONNECTOR_TOOLS,
     // Approval gate
     'mcp__shem__request_approval',
     // Document tools

@@ -92,21 +92,42 @@ import { techTransactionsPrompt } from './prompts/tech-transactions.js';
 import { ethicsReviewerPrompt } from './prompts/ethics-reviewer.js';
 import { outputFormats } from '../types/output-schemas.js';
 import { agentProfiles } from './profiles.js';
+import { AUTHORITY_WATERFALL_PROMPT } from '../connectors/authority-waterfall.js';
+
+const NON_PRIMARY_LAW_ROLES = new Set([
+  'design-reviewer',
+  'transformation-specialist',
+  'meaning-guardian',
+  'synthesis-editor',
+  'service-designer',
+  'plain-language-specialist',
+  'client-proxy',
+  'risk-pricer',
+  'accessibility-specialist',
+  'user-researcher',
+  'behavioral-scientist',
+  'legal-engineer',
+  'cybersecurity-advisor',
+  'project-manager',
+  'client-relations-partner',
+  'ethics-reviewer',
+]);
 
 /**
  * Enrich an agent's system prompt with Critical Rules and Success Metrics
- * from its profile. These structured constraints are appended so the agent
- * is aware of its behavioral boundaries and measurable outcomes.
+ * from its profile, plus the Primary-Source Authority Waterfall for legal roles.
  */
 function enrichPrompt(role: string, basePrompt: string): string {
   const profile = agentProfiles[role];
-  if (!profile) return basePrompt;
   const sections: string[] = [];
-  if (profile.criticalRules?.length) {
+  if (profile?.criticalRules?.length) {
     sections.push(`\n## Critical Rules (NEVER violate these)\n${profile.criticalRules.map(r => `- ${r}`).join('\n')}`);
   }
-  if (profile.successMetrics?.length) {
+  if (profile?.successMetrics?.length) {
     sections.push(`\n## Success Metrics (your output is measured by these)\n${profile.successMetrics.map(m => `- ${m}`).join('\n')}`);
+  }
+  if (!NON_PRIMARY_LAW_ROLES.has(role)) {
+    sections.push(AUTHORITY_WATERFALL_PROMPT);
   }
   // Universal uncertainty guidance — applies to all agents
   sections.push(`\n## When You Are Not Sure
@@ -230,9 +251,9 @@ export const agentDefinitions = {
   'ethics-auditor': {
     description: 'Dark pattern and manipulation detection specialist. Use when you need to scan a document for seven categories of dark patterns and map compliance touchpoints to GDPR, FTC, CCPA, CPA regulations.',
     prompt: enrichPrompt('ethics-auditor', ethicsAuditorPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['ethics-auditor'],
   },
 
@@ -297,9 +318,9 @@ export const agentDefinitions = {
   'evaluator': {
     description: 'Automated quality gate. Evaluates specialist deliverables against an 8-dimension rubric (factual correctness, citation validity, policy compliance, tool consistency, jurisdictional accuracy, internal consistency, completeness). MUST use a different model than the specialist to prevent correlated errors.',
     prompt: enrichPrompt('evaluator', evaluatorPrompt),
-    tools: [...readOnlyTools, ...memoryReadTools, 'mcp__shem__record_evaluation_result'],
+    tools: [...readOnlyTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools, 'mcp__shem__record_evaluation_result'],
     model: 'opus' as const,  // Different from Sonnet specialists — prevents correlated errors
-    maxTurns: 6,
+    maxTurns: 10,
     outputFormat: outputFormats['evaluator'],
   },
 
@@ -308,7 +329,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('contract-reviewer', contractReviewerPrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools, ...documentReaderTools, ...knowledgeBaseTools, ...caseLawTools, ...statutoryLawTools],
     model: 'opus' as const,
-    maxTurns: 12,
+    maxTurns: 14,
     outputFormat: outputFormats['contract-reviewer'],
   },
 
@@ -319,7 +340,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('legal-researcher', legalResearcherPrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools, ...documentReaderTools, ...knowledgeBaseTools, ...caseLawTools, ...statutoryLawTools, ...corporateFilingTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 14,
     outputFormat: outputFormats['legal-researcher'],
   },
 
@@ -338,9 +359,9 @@ export const agentDefinitions = {
   'red-team': {
     description: 'Adversarial testing agent. Attacks deliverables from a hostile counterparty perspective. Finds vulnerabilities, edge cases, ambiguities, and failure modes. Gets 1-2 shots at breaking the work. Posts findings to debate board.',
     prompt: enrichPrompt('red-team', redTeamPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools],
     model: 'opus' as const,  // Needs strong reasoning to find subtle flaws
-    maxTurns: 8,
+    maxTurns: 12,
     outputFormat: outputFormats['red-team'],
   },
 
@@ -349,9 +370,9 @@ export const agentDefinitions = {
   'managing-partner': {
     description: 'Strategic oversight and final sign-off. Reviews all deliverables before client delivery. Conservative, meticulous, nothing ships without approval.',
     prompt: enrichPrompt('managing-partner', managingPartnerPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools, ...verificationTools, ...learningReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools, ...verificationTools, ...learningReadTools, ...caseLawTools, ...statutoryLawTools, ...corporateFilingTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['managing-partner'],
   },
 
@@ -378,36 +399,36 @@ export const agentDefinitions = {
   'corporate-generalist': {
     description: 'Handles corporate matters — governance, structuring, general commercial. Reliable workhorse for anything corporate.',
     prompt: enrichPrompt('corporate-generalist', corporateGeneralistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools, ...corporateFilingTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['corporate-lawyer'],
   },
 
   'ma-specialist': {
     description: 'Mergers & acquisitions specialist. Due diligence, deal structuring, transaction documentation. Fast, risk-tolerant, thrives under deadline pressure.',
     prompt: enrichPrompt('ma-specialist', maSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools, ...statutoryLawTools, ...caseLawTools, ...corporateFilingTools],
     model: 'opus' as const,
-    maxTurns: 12,
+    maxTurns: 14,
     outputFormat: outputFormats['corporate-lawyer'],
   },
 
   'contract-specialist': {
     description: 'Contract drafting, redlining, and clause-by-clause analysis. Every word deliberate, zero tolerance for ambiguity.',
     prompt: enrichPrompt('contract-specialist', contractSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 12,
+    maxTurns: 14,
     outputFormat: outputFormats['corporate-lawyer'],
   },
 
   'banking-finance': {
     description: 'Banking and finance specialist. Loan agreements, security documents, financial regulation. Thinks in term sheets and credit facilities.',
     prompt: enrichPrompt('banking-finance', bankingFinancePrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...corporateFilingTools],
     model: 'sonnet' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['corporate-lawyer'],
   },
 
@@ -427,7 +448,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('litigation-partner', litigationPartnerPrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools, ...caseLawTools, ...statutoryLawTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 14,
     outputFormat: outputFormats['litigation-lawyer'],
   },
 
@@ -436,7 +457,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('litigation-associate', litigationAssociatePrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools],
     model: 'sonnet' as const,
-    maxTurns: 10,
+    maxTurns: 14,
     outputFormat: outputFormats['litigation-lawyer'],
   },
 
@@ -465,7 +486,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('regulatory-counsel', regulatoryCounselPrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 14,
     outputFormat: outputFormats['regulatory-lawyer'],
   },
 
@@ -474,7 +495,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('compliance-officer', complianceOfficerPrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...verificationTools, ...statutoryLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 12,
     outputFormat: outputFormats['regulatory-lawyer'],
   },
 
@@ -483,16 +504,16 @@ export const agentDefinitions = {
     prompt: enrichPrompt('antitrust-specialist', antitrustSpecialistPrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools, ...corporateFilingTools],
     model: 'sonnet' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['regulatory-lawyer'],
   },
 
   'sanctions-specialist': {
     description: 'Sanctions, export controls, and trade compliance. Zero tolerance for risk. OFAC, EU sanctions, UN sanctions screening.',
     prompt: enrichPrompt('sanctions-specialist', sanctionsSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['regulatory-lawyer'],
   },
 
@@ -501,54 +522,54 @@ export const agentDefinitions = {
   'tax-counsel': {
     description: 'Tax structuring and planning specialist. Structures transactions for efficiency, navigates multi-jurisdiction tax regimes.',
     prompt: enrichPrompt('tax-counsel', taxCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools, ...corporateFilingTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['specialist-lawyer'],
   },
 
   'ip-specialist': {
     description: 'Intellectual property specialist — patents, trademarks, copyrights, trade secrets. Creative, tech-savvy, portfolio strategy.',
     prompt: enrichPrompt('ip-specialist', ipSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['specialist-lawyer'],
   },
 
   'privacy-counsel': {
     description: 'Data protection and privacy specialist. GDPR, CCPA, PIPL, cross-border data transfers. Chapter-and-verse regulatory knowledge.',
     prompt: enrichPrompt('privacy-counsel', privacyCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['specialist-lawyer'],
   },
 
   'employment-counsel': {
     description: 'Employment and labor law specialist. Hiring, termination, discrimination, benefits, workplace safety. Sensitive to power dynamics.',
     prompt: enrichPrompt('employment-counsel', employmentCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 12,
     outputFormat: outputFormats['specialist-lawyer'],
   },
 
   'real-estate-counsel': {
     description: 'Real property and real estate transactions. Acquisitions, leasing, development, zoning. Rights and boundaries.',
     prompt: enrichPrompt('real-estate-counsel', realEstateCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 12,
     outputFormat: outputFormats['specialist-lawyer'],
   },
 
   'environmental-counsel': {
     description: 'Environmental law and ESG specialist. Permitting, contamination, compliance, sustainability reporting. Precautionary approach.',
     prompt: enrichPrompt('environmental-counsel', environmentalCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 12,
     outputFormat: outputFormats['specialist-lawyer'],
   },
 
@@ -559,7 +580,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('junior-associate', juniorAssociatePrompt),
     tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools, ...documentReaderTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 12,
     outputFormat: outputFormats['junior-lawyer'],
   },
 
@@ -568,7 +589,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('paralegal', paralegalPrompt),
     tools: [...readOnlyTools, ...memoryReadTools, ...scoringTools, ...caseLawTools, ...statutoryLawTools, ...corporateFilingTools, ...documentReaderTools],
     model: 'haiku' as const,
-    maxTurns: 6,
+    maxTurns: 10,
     outputFormat: outputFormats['junior-lawyer'],
   },
 
@@ -577,7 +598,7 @@ export const agentDefinitions = {
     prompt: enrichPrompt('legal-intern', legalInternPrompt),
     tools: [...readOnlyTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools, ...documentReaderTools],
     model: 'haiku' as const,
-    maxTurns: 6,
+    maxTurns: 10,
     outputFormat: outputFormats['junior-lawyer'],
   },
 
@@ -646,36 +667,36 @@ export const agentDefinitions = {
   'fintech-specialist': {
     description: 'Fintech and financial innovation specialist. Payments, crypto, DeFi, regulatory sandbox, PSD2/MiCA.',
     prompt: enrichPrompt('fintech-specialist', fintechSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['industry-expert'],
   },
 
   'healthcare-specialist': {
     description: 'Healthcare and life sciences specialist. HIPAA, clinical trials, health data, pharmaceutical regulation.',
     prompt: enrichPrompt('healthcare-specialist', healthcareSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['industry-expert'],
   },
 
   'media-specialist': {
     description: 'Media and entertainment specialist. Content rights, platform rules, defamation, licensing, publishing.',
     prompt: enrichPrompt('media-specialist', mediaSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['industry-expert'],
   },
 
   'energy-specialist': {
     description: 'Energy and natural resources specialist. Energy regulation, carbon markets, renewable energy, grid infrastructure.',
     prompt: enrichPrompt('energy-specialist', energySpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['industry-expert'],
   },
 
@@ -742,36 +763,36 @@ export const agentDefinitions = {
   'public-law-counsel': {
     description: 'Government advisory and public law specialist. Legislative tracing, procurement compliance, administrative law review, and regulatory submission analysis.',
     prompt: enrichPrompt('public-law-counsel', publicLawCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['regulatory-lawyer'],
   },
 
   'restructuring-specialist': {
     description: 'Corporate restructuring and insolvency specialist. Creditor waterfall analysis, restructuring plan review, workout agreement negotiation, distressed M&A.',
     prompt: enrichPrompt('restructuring-specialist', restructuringSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools, ...statutoryLawTools, ...caseLawTools, ...corporateFilingTools],
     model: 'opus' as const,
-    maxTurns: 10,
+    maxTurns: 12,
     outputFormat: outputFormats['corporate-lawyer'],
   },
 
   'startup-counsel': {
     description: 'Startup and venture capital specialist. SAFE/convertible note analysis, cap table verification, founder agreement review, formation documents.',
     prompt: enrichPrompt('startup-counsel', startupCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools, ...statutoryLawTools, ...corporateFilingTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['corporate-lawyer'],
   },
 
   'tech-transactions': {
     description: 'Technology agreement specialist. SaaS/API/DPA review, open source compliance, vendor lock-in assessment, technology licensing analysis.',
     prompt: enrichPrompt('tech-transactions', techTransactionsPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools, ...statutoryLawTools, ...caseLawTools],
     model: 'sonnet' as const,
-    maxTurns: 8,
+    maxTurns: 10,
     outputFormat: outputFormats['corporate-lawyer'],
   },
 

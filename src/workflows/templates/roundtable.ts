@@ -16,6 +16,7 @@
 import type { WorkflowTemplate } from '../../types/workflow.js';
 import { workflowRegistry } from '../registry.js';
 import { orchestratorRoundtablePrompt } from '../../agents/prompts/orchestrator-roundtable.js';
+import { LEGAL_CONNECTOR_TOOLS } from '../../connectors/authority-waterfall.js';
 
 export const roundtableTemplate: WorkflowTemplate = {
   id: 'roundtable',
@@ -117,6 +118,8 @@ export const roundtableTemplate: WorkflowTemplate = {
     'mcp__shem__list_knowledge_base_collections',
     'mcp__shem__get_knowledge_base_entry',
     'mcp__shem__query_anti_patterns',
+    // Live & offline primary-law connectors
+    ...LEGAL_CONNECTOR_TOOLS,
     // Document reader — read uploaded documents directly (was missing pre-0.14.4 — caused orchestrator to claim 'tool failure')
     'mcp__shem__list_documents',
     'mcp__shem__read_document_section',

@@ -26,6 +26,7 @@ import { config } from '../config.js';
 import { localChat, isRemoteOpenAICompat } from './local.js';
 import { buildToolRegistry } from './tool-converter.js';
 import { assembleLocalDocument } from './local-assembler.js';
+import { AUTHORITY_WATERFALL_PROMPT } from '../connectors/authority-waterfall.js';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { SessionState } from '../session/session-state.js';
@@ -118,7 +119,8 @@ export async function runLocalWorkflow(
     ? `\n## Your Orchestrator Personality\nYou are "${orchestratorProfile.displayName}" — ${orchestratorProfile.tagline}\nWork style: ${orchestratorProfile.personality.workStyle}\n\n`
     : '';
 
-  const systemPrompt = soulPrefix + personalityPrefix + template.orchestratorPrompt +
+  const waterfallSuffix = template.id === 'tabulate' ? '' : `\n${AUTHORITY_WATERFALL_PROMPT}`;
+  const systemPrompt = soulPrefix + personalityPrefix + template.orchestratorPrompt + waterfallSuffix +
     `\n\n## Provider Note\nYou are running on Local (${model}). You are a single orchestrator — there are no subagents. Execute all analysis steps yourself using the available tools. Work through each workflow step methodically.`;
 
   // ── Build user prompt (reuse existing logic) ──────────────────────

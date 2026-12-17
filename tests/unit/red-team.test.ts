@@ -18,8 +18,8 @@ describe('Red Team Agent', () => {
       expect(agentDefinitions['red-team'].model).toBe('opus');
     });
 
-    it('should have maxTurns of 8', () => {
-      expect(agentDefinitions['red-team'].maxTurns).toBe(8);
+    it('should have maxTurns of 12', () => {
+      expect(agentDefinitions['red-team'].maxTurns).toBe(12);
     });
 
     it('should have read-only tools', () => {

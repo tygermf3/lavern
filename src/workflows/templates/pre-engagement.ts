@@ -17,6 +17,7 @@
 
 import type { WorkflowTemplate } from '../../types/workflow.js';
 import { workflowRegistry } from '../registry.js';
+import { LEGAL_CONNECTOR_TOOLS } from '../../connectors/authority-waterfall.js';
 
 export const preEngagementTemplate: WorkflowTemplate = {
   id: 'pre-engagement',
@@ -97,6 +98,8 @@ export const preEngagementTemplate: WorkflowTemplate = {
     'mcp__shem__search_knowledge_base',
     'mcp__shem__list_knowledge_base_collections',
     'mcp__shem__get_knowledge_base_entry',
+    // Live & offline primary-law connectors
+    ...LEGAL_CONNECTOR_TOOLS,
   ],
   requiredAgents: [],  // Pre-engagement doesn't dispatch specialist agents — it's orchestrator-only
   orchestratorPrompt: `You are the orchestrator for the pre-engagement workflow at The Shem law firm.

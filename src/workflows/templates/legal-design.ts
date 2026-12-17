@@ -12,6 +12,7 @@ import type { WorkflowTemplate } from '../../types/workflow.js';
 import { WORKFLOW_STEPS, STEP_DEFINITIONS } from '../../types/workflow.js';
 import { workflowRegistry } from '../registry.js';
 import { orchestratorPrompt } from '../../agents/prompts/orchestrator.js';
+import { LEGAL_CONNECTOR_TOOLS } from '../../connectors/authority-waterfall.js';
 
 /**
  * Convert existing StepDefinitions to GenericStepDefinition format.
@@ -72,6 +73,8 @@ export const legalDesignTemplate: WorkflowTemplate = {
     'mcp__shem__search_knowledge_base',
     'mcp__shem__list_knowledge_base_collections',
     'mcp__shem__get_knowledge_base_entry',
+    // Live & offline primary-law connectors
+    ...LEGAL_CONNECTOR_TOOLS,
     // Approval gate
     'mcp__shem__request_approval',
     // v4: Report Card

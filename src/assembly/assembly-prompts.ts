@@ -37,6 +37,10 @@ If the deliverable is a Terms of Service, output ONLY the Terms of Service.
 If the deliverable is a research memo, output ONLY the research memo.
 If the deliverable is a review report, output ONLY the review report.
 
+Markdown & PDF Table Hygiene:
+- NEVER write raw HTML tags such as \`<br>\` or \`<br/>\` inside Markdown table cells; separate multiple fields inside a table cell using semicolons or middots (\` · \`).
+- Always wrap snake_case tool or identifier names (e.g., \`lookup_citation\`, \`get_bill_details\`, \`search_offline_statutes\`) in backticks so underscores are preserved cleanly.
+
 ZERO preamble. ZERO commentary. ZERO process notes.`;
 
 // ── System Prompts by Task Type ─────────────────────────────────────────
