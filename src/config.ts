@@ -152,6 +152,18 @@ export const config = {
     enabled: (process.env.LAVERN_STATE_LEGISLATION_ENABLED ?? 'true') !== 'false',
   },
 
+  // Offline Open US Law SQLite FTS5 index (zero-egress local statutes/regulations)
+  openUsLaw: {
+    dbPath: process.env.OPEN_US_LAW_DB_PATH ?? 'C:\\dev\\data\\open-us-law\\open_us_law.sqlite',
+  },
+
+  // Vaquill Live Legal API: codified federal & 50-state statutes, regulations, court rules
+  vaquill: {
+    apiKey: process.env.VAQUILL_API_KEY ?? '',
+    baseUrl: process.env.VAQUILL_BASE_URL ?? 'https://api.vaquill.ai',
+    enabled: (process.env.LAVERN_VAQUILL_ENABLED ?? 'true') !== 'false',
+  },
+
   // ── Hivemind (adaptive per-agent model routing) ──────────────────────
   // When ENABLED, the engine overrides each agent's model per engagement with
   // the best-measured choice and occasionally explores alternatives to learn.

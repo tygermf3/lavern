@@ -60,6 +60,8 @@ import { createStatutoryLawTools } from './tools/statutory-law.js';
 import { createCorporateFilingsTools } from './tools/corporate-filings.js';
 // Connectors: live 50-state legislation & bills via OpenStates (AZ, MD, etc.)
 import { createStateLegislationTools } from './tools/state-legislation.js';
+// Connectors: codified US statutes & regulations (offline Open US Law SQLite FTS5 + live Vaquill API)
+import { createCodifiedLawTools } from './tools/codified-law.js';
 // Dissent Mode: independent multi-model panel on a hard clause
 import { createDissentTools } from './tools/dissent.js';
 import type { SessionState } from '../session/session-state.js';
@@ -116,6 +118,8 @@ export function buildShemTools(session: SessionState, template?: WorkflowTemplat
     ...createCorporateFilingsTools(session),
     // Connectors: live 50-state legislation & bills via OpenStates
     ...createStateLegislationTools(session),
+    // Connectors: codified US statutes & regulations (offline Open US Law + live Vaquill API)
+    ...createCodifiedLawTools(session),
     // Dissent Mode: independent multi-model panel that surfaces disagreement
     ...createDissentTools(session),
     // Handoff Templates — structured phase-transition summaries

@@ -2,20 +2,20 @@
 
 ## Current Status
 - Working on local branch `feat/legal-mcp-migration` (`main` untouched at `5e8f310`).
-- Stage 1 (1,799/1,799 Vitest tests under Node 24), Stage 2 (11/11 connector/MCP/gate checks), and Stage 3 (4/4 live ground-truth audit) all PASSED.
-- Added Arizona & Maryland state appellate court guidance (`case-law.ts`), native 50-state legislation connector (`state-legislation.ts` via OpenStates), and Trellis Law AZ/MD trial-court coverage documentation.
+- Live legal connectors active & verified: CourtListener (federal + 50-state appellate), Congress.gov, OpenStates (50-state bills), SEC EDGAR, and **Vaquill Live API** (codified statutes/regulations/court rules).
+- **Offline Open US Law SQLite FTS5** active & verified at `C:\dev\data\open-us-law\open_us_law.sqlite` (79,567 AZ & MD sections, 100% air-gapped) with monthly Windows Scheduled Task `Lavern-OpenUSLaw-MonthlySync`.
+- `vaquill-mcp` registered globally across Antigravity, Gemini CLI, and LM Studio.
 
 ## Key Paths & Env Vars
-- Workspace root: `C:\dev\local\lavern` (run under `C:\Users\Neuland_Mike\node24`)
-- Workspace rules & skill: `C:\dev\local\lavern\.agents\rules\`, `C:\dev\local\lavern\.agents\skills\lavern-legal-ops\SKILL.md`
-- Connectors: `C:\dev\local\lavern\src\connectors\` (`courtlistener.ts`, `us-legal.ts`, `state-legislation.ts`, `sec-edgar.ts`)
-- MCP Tools: `C:\dev\local\lavern\src\mcp\tools\` (`case-law.ts`, `statutory-law.ts`, `state-legislation.ts`, `corporate-filings.ts`)
-- Env keys: `COURTLISTENER_API_TOKEN`, `CONGRESS_API_KEY`, `GOVINFO_API_KEY`, `OPENSTATES_API_KEY`, `LEGISCAN_API_KEY`, `SEC_EDGAR_USER_AGENT`
+- Repo root: `C:\dev\local\lavern` (run under `C:\Users\Neuland_Mike\node24`)
+- Offline dataset & sync: `C:\dev\data\open-us-law\` (`jurisdictions.json`, `sync_open_us_law.py`, `open_us_law.sqlite`, `register_monthly_refresh.ps1`)
+- Connectors: `C:\dev\local\lavern\src\connectors\` (`courtlistener.ts`, `us-legal.ts`, `state-legislation.ts`, `sec-edgar.ts`, `open-us-law.ts`, `vaquill.ts`)
+- Env keys: `COURTLISTENER_API_TOKEN`, `CONGRESS_API_KEY`, `GOVINFO_API_KEY`, `OPENSTATES_API_KEY`, `LEGISCAN_API_KEY`, `SEC_EDGAR_USER_AGENT`, `VAQUILL_API_KEY`
 
 ## Key Decisions / Gotchas
 - Always run Lavern and `vitest` under `C:\Users\Neuland_Mike\node24` (matches `better-sqlite3` ABI 137).
-- Trellis Law (`trellis-law_mcp`, OAuth-managed at `https://mcp.trellis.law/gemini`) covers all 15 AZ counties (with indexed docs) and all 24 MD jurisdictions for state trial courts & judge analytics via Antigravity.
+- Add more offline jurisdictions anytime by editing `C:\dev\data\open-us-law\jurisdictions.json` and running `python C:\dev\data\open-us-law\sync_open_us_law.py`.
 
 ## Next Steps
-1. Optionally test AZ/MD state case law + state bills in the live UI (`http://localhost:5173/`).
+1. Test codified AZ/MD statute queries in Lavern UI (`http://localhost:5173/`).
 2. Merge `feat/legal-mcp-migration` into `main` and push via terminal when ready.

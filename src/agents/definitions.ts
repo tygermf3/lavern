@@ -200,11 +200,13 @@ const caseLawTools = [
   'mcp__shem__lookup_citation',
 ];
 
-// Legal connector tools: Federal legislation & statutes (Congress.gov)
+// Legal connector tools: Federal legislation, state bills, & codified statutes
 const statutoryLawTools = [
   'mcp__shem__search_federal_bills',
   'mcp__shem__get_bill_details',
   'mcp__shem__search_state_bills',
+  'mcp__shem__search_offline_statutes',
+  'mcp__shem__search_vaquill_statutes',
 ];
 
 // Corporate filings tools: Public disclosures (SEC EDGAR)
