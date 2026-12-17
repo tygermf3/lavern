@@ -54,6 +54,10 @@ import { createPreEngagementTools } from './tools/pre-engagement.js';
 import { createKnowledgeBaseTools } from './tools/knowledge-base.js';
 // Connectors: live external legal-data sources (CourtListener case law)
 import { createCaseLawTools } from './tools/case-law.js';
+// Connectors: live statutory authorities via Congress.gov
+import { createStatutoryLawTools } from './tools/statutory-law.js';
+// Connectors: live public company filings via SEC EDGAR
+import { createCorporateFilingsTools } from './tools/corporate-filings.js';
 // Dissent Mode: independent multi-model panel on a hard clause
 import { createDissentTools } from './tools/dissent.js';
 import type { SessionState } from '../session/session-state.js';
@@ -104,6 +108,10 @@ export function buildShemTools(session: SessionState, template?: WorkflowTemplat
     ...createKnowledgeBaseTools(session),
     // Connectors: live U.S. case law via CourtListener (search + citation verify)
     ...createCaseLawTools(session),
+    // Connectors: live U.S. Federal legislation & bills via Congress.gov
+    ...createStatutoryLawTools(session),
+    // Connectors: live SEC EDGAR company filings (10-K, 10-Q, 8-K)
+    ...createCorporateFilingsTools(session),
     // Dissent Mode: independent multi-model panel that surfaces disagreement
     ...createDissentTools(session),
     // Handoff Templates — structured phase-transition summaries

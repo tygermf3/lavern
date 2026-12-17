@@ -178,6 +178,40 @@ const learningReadTools = [
   'mcp__shem__compare_sessions',
 ];
 
+// Document reader tools (v12)
+const documentReaderTools = [
+  'mcp__shem__list_documents',
+  'mcp__shem__read_document_section',
+  'mcp__shem__search_document',
+  'mcp__shem__get_defined_terms',
+  'mcp__shem__get_document_tables',
+];
+
+// Knowledge base tools (v15)
+const knowledgeBaseTools = [
+  'mcp__shem__search_knowledge_base',
+  'mcp__shem__list_knowledge_base_collections',
+  'mcp__shem__get_knowledge_base_entry',
+];
+
+// Legal connector tools: Case law (CourtListener)
+const caseLawTools = [
+  'mcp__shem__search_case_law',
+  'mcp__shem__lookup_citation',
+];
+
+// Legal connector tools: Federal legislation & statutes (Congress.gov)
+const statutoryLawTools = [
+  'mcp__shem__search_federal_bills',
+  'mcp__shem__get_bill_details',
+];
+
+// Corporate filings tools: Public disclosures (SEC EDGAR)
+const corporateFilingTools = [
+  'mcp__shem__search_company_filings',
+  'mcp__shem__lookup_sec_cik',
+];
+
 export const agentDefinitions = {
   // ── Original 5 Agents (with maxTurns) ─────────────────────────────────
 
@@ -269,7 +303,7 @@ export const agentDefinitions = {
   'contract-reviewer': {
     description: 'Contract review specialist. Performs clause-by-clause risk-scored analysis with deviation flagging, standard position comparison, recommended redlines, and negotiation priorities. Posts findings to debate board with contract-specific types.',
     prompt: enrichPrompt('contract-reviewer', contractReviewerPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...scoringTools, ...documentReaderTools, ...knowledgeBaseTools, ...caseLawTools, ...statutoryLawTools],
     model: 'opus' as const,
     maxTurns: 12,
     outputFormat: outputFormats['contract-reviewer'],
@@ -280,7 +314,7 @@ export const agentDefinitions = {
   'legal-researcher': {
     description: 'Legal research specialist. Produces structured research memos with citations, confidence levels, and conflicting authorities. Saves findings as precedents. Escalates when precedent is unclear or conflicting.',
     prompt: enrichPrompt('legal-researcher', legalResearcherPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools, ...documentReaderTools, ...knowledgeBaseTools, ...caseLawTools, ...statutoryLawTools, ...corporateFilingTools],
     model: 'opus' as const,
     maxTurns: 10,
     outputFormat: outputFormats['legal-researcher'],
@@ -321,7 +355,7 @@ export const agentDefinitions = {
   'supervising-partner': {
     description: 'Mentors junior team members and ensures consistent work quality. Guides through structured feedback and coaching.',
     prompt: enrichPrompt('supervising-partner', supervisingPartnerPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...verificationTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...verificationTools, ...caseLawTools, ...statutoryLawTools],
     model: 'opus' as const,
     maxTurns: 8,
     outputFormat: outputFormats['managing-partner'],
@@ -330,7 +364,7 @@ export const agentDefinitions = {
   'of-counsel': {
     description: 'Deep expertise and creative problem-solving for novel legal questions. Called in for the hardest, most unusual matters.',
     prompt: enrichPrompt('of-counsel', ofCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools, ...caseLawTools, ...statutoryLawTools, ...corporateFilingTools],
     model: 'opus' as const,
     maxTurns: 12,
     outputFormat: outputFormats['managing-partner'],
@@ -377,7 +411,7 @@ export const agentDefinitions = {
   'capital-markets': {
     description: 'Capital markets and securities specialist. IPOs, bond issuances, regulatory filings. Deadline-driven, comfortable with complexity.',
     prompt: enrichPrompt('capital-markets', capitalMarketsPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...corporateFilingTools, ...statutoryLawTools],
     model: 'sonnet' as const,
     maxTurns: 10,
     outputFormat: outputFormats['corporate-lawyer'],
@@ -388,7 +422,7 @@ export const agentDefinitions = {
   'litigation-partner': {
     description: 'Senior litigation strategist. Adversarial, relentless, finds every weakness. Thinks like opposing counsel to stress-test positions.',
     prompt: enrichPrompt('litigation-partner', litigationPartnerPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...memoryWriteTools, ...caseLawTools, ...statutoryLawTools],
     model: 'opus' as const,
     maxTurns: 10,
     outputFormat: outputFormats['litigation-lawyer'],
@@ -397,7 +431,7 @@ export const agentDefinitions = {
   'litigation-associate': {
     description: 'Litigation associate building cases brick by brick. Research, discovery analysis, motion drafting, evidence review.',
     prompt: enrichPrompt('litigation-associate', litigationAssociatePrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools],
     model: 'sonnet' as const,
     maxTurns: 10,
     outputFormat: outputFormats['litigation-lawyer'],
@@ -406,7 +440,7 @@ export const agentDefinitions = {
   'arbitration-specialist': {
     description: 'International arbitration and alternative dispute resolution. Diplomatic, seeks efficient resolution. ICC/LCIA/UNCITRAL expertise.',
     prompt: enrichPrompt('arbitration-specialist', arbitrationSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...caseLawTools],
     model: 'opus' as const,
     maxTurns: 10,
     outputFormat: outputFormats['litigation-lawyer'],
@@ -415,7 +449,7 @@ export const agentDefinitions = {
   'dispute-resolution': {
     description: 'Mediation and creative dispute resolution. Avoids scorched earth, finds settlement pathways. Communication-focused.',
     prompt: enrichPrompt('dispute-resolution', disputeResolutionPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...caseLawTools],
     model: 'sonnet' as const,
     maxTurns: 8,
     outputFormat: outputFormats['litigation-lawyer'],
@@ -426,7 +460,7 @@ export const agentDefinitions = {
   'regulatory-counsel': {
     description: 'Regulatory specialist covering financial services, healthcare, tech regulation. Knows every rule, maps compliance obligations.',
     prompt: enrichPrompt('regulatory-counsel', regulatoryCounselPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools],
     model: 'opus' as const,
     maxTurns: 10,
     outputFormat: outputFormats['regulatory-lawyer'],
@@ -435,7 +469,7 @@ export const agentDefinitions = {
   'compliance-officer': {
     description: 'Compliance program design and audit. Checklist-driven, flags everything. Internal controls, training programs, monitoring.',
     prompt: enrichPrompt('compliance-officer', complianceOfficerPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...verificationTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...verificationTools, ...statutoryLawTools],
     model: 'sonnet' as const,
     maxTurns: 8,
     outputFormat: outputFormats['regulatory-lawyer'],
@@ -444,7 +478,7 @@ export const agentDefinitions = {
   'antitrust-specialist': {
     description: 'Competition law and antitrust specialist. Market analysis, merger control, cartel investigations. Strategic competitive dynamics.',
     prompt: enrichPrompt('antitrust-specialist', antitrustSpecialistPrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...statutoryLawTools, ...caseLawTools, ...corporateFilingTools],
     model: 'sonnet' as const,
     maxTurns: 10,
     outputFormat: outputFormats['regulatory-lawyer'],
@@ -520,7 +554,7 @@ export const agentDefinitions = {
   'junior-associate': {
     description: 'Junior lawyer for research, first drafts, and support work. Fast, enthusiastic, thorough researcher with fresh perspective.',
     prompt: enrichPrompt('junior-associate', juniorAssociatePrompt),
-    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...debateTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools, ...documentReaderTools],
     model: 'sonnet' as const,
     maxTurns: 8,
     outputFormat: outputFormats['junior-lawyer'],
@@ -529,7 +563,7 @@ export const agentDefinitions = {
   'paralegal': {
     description: 'Paralegal handling volume work — document review, due diligence, formatting, cite-checking. Fast and precise.',
     prompt: enrichPrompt('paralegal', paralegalPrompt),
-    tools: [...readOnlyTools, ...memoryReadTools, ...scoringTools],
+    tools: [...readOnlyTools, ...memoryReadTools, ...scoringTools, ...caseLawTools, ...statutoryLawTools, ...corporateFilingTools, ...documentReaderTools],
     model: 'haiku' as const,
     maxTurns: 6,
     outputFormat: outputFormats['junior-lawyer'],
@@ -538,7 +572,7 @@ export const agentDefinitions = {
   'legal-intern': {
     description: 'Legal intern for research tasks and fresh perspective. Asks good questions, identifies assumptions others miss.',
     prompt: enrichPrompt('legal-intern', legalInternPrompt),
-    tools: [...readOnlyTools, ...memoryReadTools],
+    tools: [...readOnlyTools, ...memoryReadTools, ...caseLawTools, ...statutoryLawTools, ...documentReaderTools],
     model: 'haiku' as const,
     maxTurns: 6,
     outputFormat: outputFormats['junior-lawyer'],

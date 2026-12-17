@@ -1,24 +1,23 @@
 # Lavern — Handoff
 
 ## Current Status
-- Active workspace: `C:\dev\local\lavern`.
-- GitHub fork created at `https://github.com/tygermf3/lavern`.
-- Remotes configured:
-  - `origin`: `git@github.com:tygermf3/lavern.git`
-  - `upstream`: `https://github.com/AnttiHero/lavern.git`
-- Ready for user interactive terminal SSH passphrase entry / push.
+- Legal MCP and skills migration complete.
+- Added `.agents/` workspace rules (`legal-rigor.md`, `connector-guidelines.md`) and skill (`lavern-legal-ops`).
+- Added live native connectors for Congress.gov (`us-legal.ts`) and SEC EDGAR (`sec-edgar.ts`).
+- Exposed statutory and corporate filing tools in Shem MCP server (`server.ts`) and wired permissions into `src/agents/definitions.ts`.
 
 ## Key Paths & Env Vars
-- Repo root: `C:\dev\local\lavern`
-- Frontend: `C:\dev\local\lavern\viz` (port 5173)
-- Backend: `C:\dev\local\lavern\src\index.ts` (port 3000)
-- Env file: `C:\dev\local\lavern\.env` (`COURTLISTENER_API_TOKEN`, `OPENROUTER_API_KEY`, `LAVERN_PROVIDER`)
+- Workspace root: `C:\dev\local\lavern`
+- Workspace rules: `C:\dev\local\lavern\.agents\rules\`
+- Workspace skills: `C:\dev\local\lavern\.agents\skills\lavern-legal-ops\`
+- Connectors: `C:\dev\local\lavern\src\connectors\` (`courtlistener.ts`, `us-legal.ts`, `sec-edgar.ts`)
+- MCP Tools: `C:\dev\local\lavern\src\mcp\tools\` (`case-law.ts`, `statutory-law.ts`, `corporate-filings.ts`)
+- Env keys: `CONGRESS_API_KEY`, `GOVINFO_API_KEY`, `SEC_EDGAR_USER_AGENT`, `COURTLISTENER_API_TOKEN`
 
 ## Key Decisions / Gotchas
-- Git origin repointed to user SSH remote (`git@github.com:tygermf3/lavern.git`).
-- Commits are staged and ready to push to `origin main`.
+- All connectors follow the read-only contract with 15s timeout, typed `ConnectorError`, and canonical URL provenance.
+- Specialist agents (`legal-researcher`, `litigation-partner`, `regulatory-counsel`, `paralegal`, etc.) now have active tool permissions for case law, federal bills, and SEC filings.
 
 ## Next Steps
-1. User enters SSH key passphrase in terminal to sign and push:
-   `git commit --amend --no-edit -S; git push -u origin main`
-2. Proceed with legal MCP and skills migration.
+1. Push migration commit to GitHub (`git@github.com:tygermf3/lavern.git`).
+2. Run an end-to-end legal research session using `npm run dev` or the Vite UI.

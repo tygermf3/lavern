@@ -128,6 +128,22 @@ export const config = {
     enabled: (process.env.LAVERN_COURTLISTENER_ENABLED ?? 'true') !== 'false',
   },
 
+  // Congress.gov & GovInfo: U.S. Federal legislation, bills, and statutory sources
+  usLegal: {
+    congressApiKey: process.env.CONGRESS_API_KEY ?? '',
+    govinfoApiKey: process.env.GOVINFO_API_KEY ?? '',
+    congressBaseUrl: process.env.CONGRESS_BASE_URL ?? 'https://api.congress.gov/v3',
+    govinfoBaseUrl: process.env.GOVINFO_BASE_URL ?? 'https://api.govinfo.gov',
+    enabled: (process.env.LAVERN_US_LEGAL_ENABLED ?? 'true') !== 'false',
+  },
+
+  // SEC EDGAR: Corporate filings, periodic disclosures (10-K, 10-Q, 8-K)
+  secEdgar: {
+    userAgent: process.env.SEC_EDGAR_USER_AGENT ?? 'just research m1fn@proton.me',
+    baseUrl: process.env.SEC_EDGAR_BASE_URL ?? 'https://data.sec.gov',
+    enabled: (process.env.LAVERN_SEC_EDGAR_ENABLED ?? 'true') !== 'false',
+  },
+
   // ── Hivemind (adaptive per-agent model routing) ──────────────────────
   // When ENABLED, the engine overrides each agent's model per engagement with
   // the best-measured choice and occasionally explores alternatives to learn.
