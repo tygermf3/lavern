@@ -23,6 +23,18 @@ import { YOLO_CONFIGS, type YoloTier } from './yolo-config.js';
 import { useUserProfile } from '../my-page/hooks/useUserProfile.js';
 import type { FrontendParsedDocument } from '../briefing/hooks/useDocumentUpload.js';
 
+// ── Live Research Prompt Templates ─────────────────────────────────────
+
+const LAVERN_RESEARCH_TEMPLATE = `Research [TOPIC] under [JURISDICTION — e.g., Arizona / Maryland / Federal] law using live external legal-data tools (search_case_law, lookup_citation, search_state_bills, search_federal_bills, get_bill_details, search_company_filings).
+
+Requirements:
+- Verify every case citation live via lookup_citation; flag any unverified citation as UNVERIFIED rather than guessing.
+- For Arizona appellate case law use court "ariz arizctapp" (or "azd" for federal); for Maryland use "md mdctspecapp" (or "mdd" for federal).
+- Check relevant state bills via search_state_bills (state: "AZ" or "MD") and federal bills/SEC filings if applicable.
+- Include exact case names/bill numbers, filing dates, and canonical URLs returned by the tools.`;
+
+const TRELLIS_ANTIGRAVITY_TEMPLATE = `Using trellis-law_mcp, pull recent [STATE — Arizona / Maryland] state trial-court cases, dockets, complaints, and judge analytics on [TOPIC] (e.g., [COUNTY — Maricopa County, AZ / Montgomery County, MD]), then submit the Trellis findings and my research question straight into Lavern (http://127.0.0.1:3000) for full-bench verification against CourtListener appellate case law and OpenStates state legislation.`;
+
 // ── Types ──────────────────────────────────────────────────────────────
 
 type EngagementTier = 'counsel' | 'review' | 'full-bench';
@@ -116,6 +128,20 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
   const [agentsHovered, setAgentsHovered] = useState(false);
   const [challengeHovered, setChallengeHovered] = useState(false);
   const [ralphHovered, setRalphHovered] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [copiedKind, setCopiedKind] = useState<'lavern' | 'trellis' | null>(null);
+
+  const handleCopyTemplate = useCallback((kind: 'lavern' | 'trellis', text: string) => {
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedKind(kind);
+      setTimeout(() => setCopiedKind(prev => (prev === kind ? null : prev)), 2000);
+    }).catch(() => {});
+  }, []);
+
+  const handleInsertLavernTemplate = useCallback(() => {
+    setQuestion(LAVERN_RESEARCH_TEMPLATE);
+    textareaRef.current?.focus();
+  }, []);
 
   // Tier fill animation — black slides inside each pill
   const prevTierRef = useRef<EngagementTier>(tier);
@@ -641,6 +667,134 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
             })}
           </div>
         </div>
+      </div>
+
+      {/* ── Live Legal Sources & AZ / MD Trellis Guide ─────── */}
+      <div
+        className="relative z-2 w-full max-w-[680px] mx-4 sm:mx-auto mt-4 rounded-xl box-border overflow-hidden transition-[border-color,background-color] duration-200"
+        style={{
+          animation: 'qsFadeUp 0.6s ease 0.65s both',
+          backgroundColor: 'rgba(255,255,255,0.68)',
+          border: '1px solid rgba(0,0,0,0.08)',
+        }}
+      >
+        <button
+          type="button"
+          onClick={() => setGuideOpen(prev => !prev)}
+          className="w-full flex items-center justify-between gap-3 px-5 py-3.5 text-left cursor-pointer bg-transparent border-0"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+            <span
+              className="text-[10px] font-sans font-semibold uppercase tracking-[1.4px]"
+              style={{ color: colors.textDim }}
+            >
+              Live Legal Sources · AZ / MD &amp; Trellis Guide
+            </span>
+            <span className="text-[12px] font-sans" style={{ color: colors.textMuted }}>
+              Prompt templates &amp; state trial-court workflow
+            </span>
+          </div>
+          <span
+            className="text-[11px] font-sans font-semibold uppercase tracking-[0.8px] shrink-0"
+            style={{ color: colors.textDim }}
+          >
+            {guideOpen ? 'Hide ▲' : 'Show ▼'}
+          </span>
+        </button>
+
+        {guideOpen && (
+          <div
+            className="px-5 pb-5 pt-2 flex flex-col gap-5 text-left"
+            style={{ borderTop: '1px solid rgba(0,0,0,0.06)' }}
+          >
+            {/* 1. Direct in Lavern */}
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="m-0 text-[13px] font-sans font-semibold" style={{ color: colors.text }}>
+                  1. Direct in Lavern (Appellate Case Law, AZ/MD State Bills, Federal Law, SEC)
+                </h4>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleInsertLavernTemplate}
+                    className="px-2.5 py-1 rounded text-[11px] font-sans font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: colors.text,
+                      color: '#fff',
+                      border: `1px solid ${colors.text}`,
+                    }}
+                  >
+                    Insert into Prompt
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyTemplate('lavern', LAVERN_RESEARCH_TEMPLATE)}
+                    className="px-2.5 py-1 rounded text-[11px] font-sans font-semibold cursor-pointer bg-transparent"
+                    style={{
+                      color: colors.text,
+                      border: '1px solid rgba(0,0,0,0.2)',
+                    }}
+                  >
+                    {copiedKind === 'lavern' ? 'Copied!' : 'Copy'}
+                  </button>
+                </div>
+              </div>
+              <p className="m-0 text-[12px] font-sans leading-relaxed" style={{ color: colors.textMuted }}>
+                Replace <strong>[TOPIC]</strong> and <strong>[JURISDICTION]</strong>. CourtListener court IDs:
+                {' '}<code>ariz arizctapp</code> (AZ appellate), <code>azd</code> (D. Ariz.),
+                {' '}<code>md mdctspecapp</code> (MD appellate), <code>mdd</code> (D. Md.).
+              </p>
+              <pre
+                className="m-0 p-3 rounded-lg text-[11.5px] font-mono whitespace-pre-wrap leading-relaxed"
+                style={{
+                  backgroundColor: 'rgba(20,18,14,0.04)',
+                  border: '1px solid rgba(0,0,0,0.06)',
+                  color: colors.text,
+                }}
+              >
+                {LAVERN_RESEARCH_TEMPLATE}
+              </pre>
+            </div>
+
+            {/* 2. Antigravity + Trellis for State Trial Courts */}
+            <div
+              className="flex flex-col gap-2 pt-4"
+              style={{ borderTop: '1px solid rgba(0,0,0,0.06)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="m-0 text-[13px] font-sans font-semibold" style={{ color: colors.text }}>
+                  2. Need State Trial Courts or Judge Analytics? (Start in Antigravity + Trellis)
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => handleCopyTemplate('trellis', TRELLIS_ANTIGRAVITY_TEMPLATE)}
+                  className="px-2.5 py-1 rounded text-[11px] font-sans font-semibold cursor-pointer bg-transparent"
+                  style={{
+                    color: colors.text,
+                    border: '1px solid rgba(0,0,0,0.2)',
+                  }}
+                >
+                  {copiedKind === 'trellis' ? 'Copied!' : 'Copy Antigravity Prompt'}
+                </button>
+              </div>
+              <ol className="m-0 pl-4 text-[12px] font-sans leading-relaxed flex flex-col gap-1" style={{ color: colors.textMuted }}>
+                <li>Copy the prompt below, open <strong>Antigravity</strong>, and swap <strong>[TOPIC]</strong>, <strong>[STATE]</strong>, and <strong>[COUNTY]</strong>.</li>
+                <li>Antigravity pulls live state trial-court dockets, complaints, and judge analytics via <code>trellis-law_mcp</code> (all <strong>15 AZ counties</strong> + all <strong>24 MD jurisdictions</strong>).</li>
+                <li>Antigravity sends the Trellis records straight into Lavern (or saves a <code>.md</code> file to drop above) for full-bench appellate &amp; statutory verification.</li>
+              </ol>
+              <pre
+                className="m-0 p-3 rounded-lg text-[11.5px] font-mono whitespace-pre-wrap leading-relaxed"
+                style={{
+                  backgroundColor: 'rgba(20,18,14,0.04)',
+                  border: '1px solid rgba(0,0,0,0.06)',
+                  color: colors.text,
+                }}
+              >
+                {TRELLIS_ANTIGRAVITY_TEMPLATE}
+              </pre>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Divider ──────────────────────────────────────── */}
