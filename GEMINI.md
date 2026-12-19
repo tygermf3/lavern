@@ -1,7 +1,7 @@
 # Lavern — Project Rules & Facts
 
 ## Runtime & Environment
-- **Repo:** `C:\dev\local\lavern` (active feature branch `feat/legal-mcp-migration`; `main` untouched).
+- **Repo:** `C:\dev\local\lavern` (active branch `main`, synced with `origin/main`).
 - **Node 24 Required:** Always prepend `C:\Users\Neuland_Mike\node24` to `PATH` when running `npm`, `npx`, `tsx`, or `vitest` on Windows PowerShell 5.1.
 - **Dev Servers:**
   - Backend API (`http://localhost:3000`): `npx tsx --env-file-if-exists=.env src/index.ts --serve --port 3000`
