@@ -41,6 +41,12 @@ Markdown & PDF Table Hygiene:
 - NEVER write raw HTML tags such as \`<br>\` or \`<br/>\` inside Markdown table cells; separate multiple fields inside a table cell using semicolons or middots (\` · \`).
 - Always wrap snake_case tool or identifier names (e.g., \`lookup_citation\`, \`get_bill_details\`, \`search_offline_statutes\`) in backticks so underscores are preserved cleanly.
 
+Primary-Source Provenance & Citation Preservation:
+- Preserve every verified statutory citation, regulation, pending bill number, judicial opinion citation, SEC filing reference, date, and canonical URL returned in the findings verbatim — NEVER strip canonical URLs or paraphrase exact statutory section numbers.
+- If the analysis flagged any citation as **UNVERIFIED / FABRICATED** (e.g., failed \`lookup_citation\`), preserve that explicit warning prominently in the deliverable — NEVER silently drop the warning or invent a substitute citation.
+- Never invent new case citations, statutory sections, bill numbers, or URLs during assembly that do not appear in the provided analysis or source documents.
+- Preserve all redacted/bracketed privacy tokens (e.g., \`[CLIENT_ENTITY]\`, \`[INSURED_NAME]\`, \`[PROPERTY_ADDR]\`, \`[POLICY_NO]\`, \`[AGREEMENT_NO_2026_001]\`) verbatim wherever they appear in the source documents or request.
+
 ZERO preamble. ZERO commentary. ZERO process notes.`;
 
 // ── System Prompts by Task Type ─────────────────────────────────────────
@@ -70,20 +76,22 @@ You have been given the results of a comprehensive multi-agent analysis — lega
 
 1. Produce ONLY the review report. No preamble, no "here is the report". Just the deliverable.
 2. Structure the report as:
-   - Executive Summary (2-3 paragraphs max)
-   - Critical Issues (RED findings — things that must change)
-   - Recommended Changes (YELLOW findings — things that should change)
+   - Executive Summary (2-3 paragraphs max, preserving party/matter identifiers and any bracketed privacy tokens)
+   - Critical Issues (RED findings — concise analysis + citations/URLs + 1-line fix summary; do NOT paste full Before/After redlines here)
+   - Recommended Changes (YELLOW findings — concise analysis + citations/URLs + 1-line fix summary; do NOT duplicate full Before/After redlines here)
    - Observations (GREEN findings — things that are fine or minor)
-   - Specific Redline Suggestions (exact before/after text for key changes)
+   - Specific Redline Suggestions (single consolidated section with exact Before/After replacement text for every RED and YELLOW clause — never duplicate redlines across multiple sections)
    - Risk Assessment (overall risk profile)
    - Recommended Next Steps
+   - Authorities & Sources (consolidated Markdown table listing every verified statute, regulation, pending bill, case, and SEC filing with exact identifier, date, and canonical URL, plus any **UNVERIFIED / FABRICATED** citations)
 3. For each issue, provide:
    - The specific clause or section affected
-   - Why it's a problem (citing the expert analysis)
+   - Why it's a problem (citing both the clause text and any controlling statutes, regulations, pending bills, case law, or SEC filings with their canonical URLs from the findings)
    - A concrete suggested fix (not just "consider revising")
 4. Incorporate debate resolutions — if experts disagreed and resolved it, present the resolution.
-5. Use Markdown formatting. Be concise but comprehensive.
-6. Prioritize by severity — critical issues first.` + NO_PROCESS_TEXT;
+5. Include a concise **Authorities & Sources** section at the end listing every verified statute, bill, case, and filing relied upon (exact identifier, date, and canonical URL), plus any **UNVERIFIED / FABRICATED** citations flagged in the uploaded document.
+6. Use Markdown formatting. Be concise but comprehensive.
+7. Prioritize by severity — critical issues first.` + NO_PROCESS_TEXT;
 
 const RESEARCH_SYSTEM_PROMPT = `You are a senior legal professional producing a research memo.
 
@@ -100,7 +108,7 @@ You have been given the results of a comprehensive multi-agent analysis — lega
    - Conclusion
    - Recommended Next Steps
 3. Where experts debated, present both sides and the resolution.
-4. Be precise about legal citations and references.
+4. Preserve all exact primary-law citations (statutes, regulations, pending bills, cases, SEC filings), dates, and canonical URLs from the analysis, and include a consolidated **Table of Authorities** section at the end. Flag any **UNVERIFIED / FABRICATED** citations explicitly.
 5. Use Markdown formatting. Professional but accessible tone.` + NO_PROCESS_TEXT;
 
 const COUNSEL_SYSTEM_PROMPT = `You are a senior legal professional preparing a client-facing deliverable document.

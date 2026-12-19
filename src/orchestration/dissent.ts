@@ -15,7 +15,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { ensureApiKey } from '../utils/ensure-api-key.js';
 import { mistralChat } from '../providers/mistral.js';
-import { localChat } from '../providers/local.js';
+import { localChat, isRemoteOpenAICompat } from '../providers/local.js';
 import { config } from '../config.js';
 import { labelForModel } from './model-priors.js';
 import { anthropicTierModels } from '../providers/tier-models.js';
@@ -78,6 +78,23 @@ export function defaultPanel(provider: string = config.provider): PanelMember[] 
     ];
   }
   if (provider === 'local') {
+    // On remote OpenAI-compatible endpoints (e.g. OpenRouter :free), populate up to
+    // 3 distinct panelist seats from defaultModel + fallbackModels so Dissent, Quorum,
+    // and the Performance Ledger run with real multi-model decorrelation at $0.
+    // On on-device Ollama, keep the single local seat.
+    let remote = false;
+    try { remote = isRemoteOpenAICompat(); } catch { remote = false; }
+    if (remote && (config.local.fallbackModels?.length ?? 0) > 0) {
+      const models = Array.from(
+        new Set([config.local.defaultModel, ...(config.local.fallbackModels ?? [])].filter(Boolean)),
+      ).slice(0, 3);
+      return models.map((model, idx) => ({
+        key: `local-${idx + 1}`,
+        label: model,
+        provider: 'local' as const,
+        model,
+      }));
+    }
     return [{ key: 'local', label: config.local.defaultModel, provider: 'local', model: config.local.defaultModel }];
   }
   const t = anthropicTierModels();
@@ -114,7 +131,15 @@ async function callModel(m: PanelMember, system: string, user: string): Promise<
     const res = await mistralChat({ model: m.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], maxTokens: 1024, timeoutMs: 60_000 });
     return res.message.content ?? '';
   }
-  const res = await localChat({ model: m.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], maxTokens: 1024, timeoutMs: 120_000 });
+  let remote = false;
+  try { remote = isRemoteOpenAICompat(); } catch { remote = false; }
+  const res = await localChat({
+    model: m.model,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    maxTokens: remote ? 16_384 : 1024,
+    timeoutMs: 120_000,
+    disableFallback: true,
+  });
   return res.message.content ?? '';
 }
 

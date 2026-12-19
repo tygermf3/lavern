@@ -43,6 +43,8 @@ export const TOOL_LABELS: Record<string, string> = {
   'recalculate_readability': 'Recalculating readability',
   'merge_revision_layers': 'Merging revisions',
   'generate_change_log': 'Generating change log',
+  'final_verifier_pass1': 'Independent Pass 1 legal & citation audit (GLM 5.3)',
+  'final_verifier_pass2': 'Independent Pass 2 verification & polish (Nemotron Super)',
 };
 
 /** Emoji icons for tools shown in the feed. */
@@ -83,6 +85,8 @@ export const TOOL_ICONS: Record<string, string> = {
   'recalculate_readability': '\uD83D\uDCD6',
   'merge_revision_layers': '\uD83D\uDD00',
   'generate_change_log': '\uD83D\uDCDD',
+  'final_verifier_pass1': '\uD83D\uDD0E',
+  'final_verifier_pass2': '\u2705',
 };
 
 /** Tools worth showing as activity in the feed (analysis, not infrastructure). */
@@ -99,6 +103,7 @@ export const INTERESTING_TOOLS = new Set([
   'rebuild_pdf_bookmarks', 'simplify_sentence_structure', 'convert_passive_to_active',
   'split_compound_sentences', 'apply_revision_guidance', 'recalculate_readability',
   'merge_revision_layers', 'generate_change_log',
+  'final_verifier_pass1', 'final_verifier_pass2',
 ]);
 
 /** Get human-readable label for a tool name. */

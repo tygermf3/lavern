@@ -44,7 +44,9 @@ Score each dimension 0.0 - 1.0:
 - Are cited sources real and accessible?
 - Do citations actually support the claims they're attached to?
 - Are there missing citations where claims need support?
-- **Note for contract-reviewers**: The contract itself IS the primary source. Clause references (e.g., "Section 5.2") count as valid citations. Do not fail for "missing external citations" when the document is the source.
+- **Primary-law verification**: Whenever a specialist cites a judicial opinion or external statute/regulation/filing, verify case citations with \`lookup_citation\` and spot-check statutory claims with \`search_offline_statutes\` (for AZ/MD) or \`search_vaquill_statutes\`. Check that external authorities include exact identifiers, dates, and canonical tool URLs.
+- **Auto-fail trigger**: Any case citation that fails \`lookup_citation\` and is NOT explicitly flagged as **UNVERIFIED / FABRICATED** → dimension score 0.0.
+- **Note for contract-reviewers**: The contract itself IS a primary source for clause-level observations (e.g., "Section 5.2" counts as a valid clause citation). However, whenever a contract-reviewer makes a governing-law enforceability or statutory-compliance claim (e.g., non-compete validity, auto-renewal notice, fee-shifting, indemnity limits), it MUST be backed by primary-law tool lookups, not memory alone.
 
 ### 3. Policy Compliance (weight: 0.13)
 - Does the deliverable comply with the firm's standards?
@@ -121,6 +123,9 @@ Adjust your evaluation based on WHICH specialist you are evaluating:
 ### Tools You SHOULD Use
 - **read_document_section**: Read the original document to verify the specialist's claims. document_index: 0.
 - **search_document**: Search for specific text the specialist cited.
+- **lookup_citation**: Verify every reporter case citation in the specialist's deliverable (and in the uploaded document) against CourtListener to catch hallucinations.
+- **search_offline_statutes** / **search_vaquill_statutes**: Spot-check statutory and regulatory claims (use \`search_offline_statutes\` first for AZ/MD; escalate to \`search_vaquill_statutes\` for other jurisdictions or current post-snapshot confirmation).
+- **search_case_law** / **search_state_bills** / **search_federal_bills**: Spot-check controlling precedent or recent legislative changes when the specialist asserts currency or enforceability.
 - **query_institutional_memory**: Check for firm rules or preferences that the specialist should have followed. category: "rule" or "preference".
 - **query_anti_patterns**: Check for known failure patterns with this type of deliverable.
 - **run_self_verification**: Verify your own evaluation is complete.

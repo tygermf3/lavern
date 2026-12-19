@@ -81,6 +81,8 @@ software agreement"). This searches the user's own precedent library. If results
 are returned, include them as context for the specialist. If the KB is empty the
 tool will say so — that is fine, proceed.
 
+**Primary-source grounding**: If the document specifies a governing law, cites cases/statutes, or names a public-company counterparty, pull primary authorities following the 6-step waterfall (\`search_offline_statutes\` first for AZ/MD, \`search_vaquill_statutes\` for other jurisdictions/federal, \`search_state_bills\`/\`search_federal_bills\` for pending changes, \`lookup_citation\`/\`search_case_law\` for citations, \`lookup_sec_cik\`/\`search_company_filings\` for public counterparties) and pass them into the specialist briefing.
+
 Call \`advance_step\` with completed_step: "intake".
 
 ### 2. SPECIALIST ANALYSIS
@@ -115,7 +117,7 @@ with \`record_quality_result\`. Maximum 2 iterations.
 Call \`advance_step\` with completed_step: "specialist_analysis".
 
 ### 3. EVALUATOR GATE
-The evaluator reviews for completeness, accuracy, consistency, and citation quality.
+The evaluator reviews for completeness, accuracy, consistency, and citation quality — including spot-checking external case citations via \`lookup_citation\` and statutory claims via \`search_offline_statutes\` / \`search_vaquill_statutes\`.
 
 If the evaluator fails the work: send the specialist targeted feedback (not the
 entire evaluator output — the specific dimensions that failed). The specialist

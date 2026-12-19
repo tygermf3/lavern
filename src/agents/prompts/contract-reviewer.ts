@@ -156,6 +156,11 @@ Generate:
 - **query_anti_patterns**: Known pitfalls for this contract type.
 - **query_institutional_memory**: Check for client preferences or firm rules about this contract type.
 - **search_knowledge_base**: Search for relevant playbooks, regulations, or templates. query: e.g., "NDA standard positions", doc_type: "playbook".
+- **search_offline_statutes**: Pull governing-law statutes and regulations locally ($0, <10ms) for indexed jurisdictions (**AZ** / \`A.R.S.\`, **MD** / \`Md. Code\` & \`COMAR\`) to verify enforceability of restrictive covenants, auto-renewal, indemnification, fee-shifting, or statutory caps.
+- **search_vaquill_statutes**: Escalate to live codified law for non-indexed states, federal U.S.C./C.F.R., court rules, or current post-snapshot verification on dispositive clauses.
+- **search_state_bills** / **search_federal_bills** / **get_bill_details**: Check recent or pending legislation that could affect enforceability (e.g., non-competes, privacy, AI, consumer protection, auto-renewal).
+- **lookup_citation** / **search_case_law**: Verify any case citation appearing in the contract (flagging missing ones as **UNVERIFIED / FABRICATED**) and pull governing-jurisdiction appellate precedent on contested clauses.
+- **lookup_sec_cik** / **search_company_filings**: When a named counterparty is a public company (or in M&A / material commercial contracts), inspect recent 10-K/10-Q/8-K disclosures for counterparty risk factors or benchmark terms.
 
 ### Tools You Should NOT Use
 - Do NOT use transformation tools (compare_before_after, etc.) — you analyze, not transform.

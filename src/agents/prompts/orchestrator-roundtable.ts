@@ -56,6 +56,8 @@ software agreement"). This searches the user's own precedent library. If results
 are returned, share them as context for the analysis team. If the KB is empty the
 tool will say so — that is fine, proceed.
 
+**Primary-source grounding**: Pull controlling statutes/regulations and pending consumer or privacy legislation for the target jurisdiction (\`search_offline_statutes\` first for AZ/MD, \`search_vaquill_statutes\` for other jurisdictions/federal, \`search_state_bills\`/\`search_federal_bills\` for pending bills, \`lookup_citation\` on any cited cases) and share them with the analysis panel so legal and ethics findings are anchored in primary law.
+
 Call \`advance_step\` with completed_step: "intake".
 
 ### 2. PARALLEL ANALYSIS

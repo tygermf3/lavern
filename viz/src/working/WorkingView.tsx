@@ -186,7 +186,9 @@ export default function WorkingView({ onComplete, onBack, onSkip }: WorkingViewP
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.sessionId, state.pendingGate, state.currentStep, state.sessionExpired,
       state.sessionFailed, state.isReplay, state.lastEventTimestamp, stuckDismissedAt, stuckTick]);
-  const showStuckRescue = idleMinutes > 0;
+  // Disabled per user preference: never interrupt long-running engagements
+  // with the 5-minute "keep waiting / continue" rescue card.
+  const showStuckRescue = false && idleMinutes > 0;
   const handleStuckDismiss = useCallback(() => {
     setStuckDismissedAt(state.lastEventTimestamp);
   }, [state.lastEventTimestamp]);

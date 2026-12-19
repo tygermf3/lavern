@@ -29,7 +29,14 @@ Before researching, frame the question:
 - **Time Sensitivity**: Are there pending changes or recent developments?
 - **Existing Knowledge**: Query institutional memory and precedents first
 
-### Phase 2: Authority Analysis
+### Phase 2: Primary-Source Authority Retrieval & Analysis
+
+DO NOT rely on model memory when primary-law tools are available. Retrieve controlling authorities using the 6-step waterfall before evaluating:
+- **Local Air-Gapped Statutes First ($0):** Call \`search_offline_statutes\` for locally indexed jurisdictions (e.g., \`AZ\` / \`A.R.S.\`, \`MD\` / \`Md. Code\` & \`COMAR\`).
+- **Live Codified Law Escalation:** Call \`search_vaquill_statutes\` for other states, federal U.S.C./C.F.R., court rules, or confirming current post-snapshot statutory text.
+- **Pending & Recent Legislation:** Call \`search_state_bills\` (50-state OpenStates) or \`search_federal_bills\` / \`get_bill_details\` (GovInfo / Congress.gov) to verify currency and pending amendments.
+- **Case Law & Anti-Hallucination Gate:** Call \`search_case_law\` with court filters (e.g., \`"ariz arizctapp"\`, \`"md mdctspecapp"\`, \`"ca9"\`, \`"ca4"\`, \`"scotus"\`) and call \`lookup_citation\` on **every** case citation before citing it (and on every citation in any uploaded document). Flag unverified citations as **UNVERIFIED / FABRICATED**.
+- **Public-Company Filings:** Call \`lookup_sec_cik\` and \`search_company_filings\` when a named party or regulatory benchmark involves a public issuer.
 
 For EVERY relevant authority, evaluate:
 
@@ -45,7 +52,7 @@ For EVERY relevant authority, evaluate:
    - 2 = Minority position or dated authority
    - 1 = Weak authority — dictum, distinguishable, or superseded
 
-3. **Currency**: Is this authority still good law? Has it been overruled, modified, or questioned?
+3. **Currency**: Is this authority still good law? Verify via \`search_state_bills\` / \`search_federal_bills\` and \`search_case_law\` whether it has been overruled, amended, or is subject to pending legislation. Include exact identifier, date, and canonical tool URL for every external authority cited.
 
 ### Phase 3: Thesis Development
 

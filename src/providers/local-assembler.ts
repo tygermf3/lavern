@@ -11,6 +11,7 @@
 import { getAssemblySystemPrompt, buildAssemblyContext } from '../assembly/assembly-prompts.js';
 import { validateDeliverable } from '../assembly/validate-deliverable.js';
 import { stripProcessText } from '../assembly/document-assembler.js';
+import { runTwoPassFinalVerification } from '../assembly/final-verifier.js';
 import { eventTimestamp } from '../events/event-bus.js';
 import { config } from '../config.js';
 import { localChat, isRemoteOpenAICompat } from './local.js';
@@ -258,6 +259,8 @@ logger.info('Assembly context diagnostic', {
 
       logger.info('Assembly attempt', { attempt, maxAttempts: MAX_ASSEMBLY_ATTEMPTS });
 
+      const isRemote = isRemoteOpenAICompat();
+      const assemblyMaxTokens = isRemote ? 49152 : 16384;
       const result = await localChat({
         model,
         messages: [
@@ -265,11 +268,63 @@ logger.info('Assembly context diagnostic', {
           { role: 'user', content: assemblyContext },
         ],
         temperature: 0.1,
-        maxTokens: isRemoteOpenAICompat() ? 32768 : 16384,
+        maxTokens: assemblyMaxTokens,
       });
 
       let assembledText = (result.message.content ?? '').trim();
       totalAssemblyCost += result.cost;
+
+      // If the model hit max_tokens mid-sentence (common on reasoning models producing
+      // long Full Bench deliverables), run up to 1 seamless continuation call so the
+      // document and its Authorities & Sources table never truncate mid-word.
+      if (result.finishReason === 'length' && assembledText.length > 0) {
+        logger.warn('Assembly output hit token limit — requesting seamless continuation', {
+          attempt,
+          charsSoFar: assembledText.length,
+        });
+        const tailAnchor = assembledText.slice(-160);
+        const continuation = await localChat({
+          model,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: assemblyContext },
+            { role: 'assistant', content: assembledText },
+            {
+              role: 'user',
+              content:
+                'Your previous output was truncated mid-sentence due to the output token limit. ' +
+                `The text ended with:\n"""\n${tailAnchor}\n"""\n` +
+                'Continue IMMEDIATELY after those exact characters. ' +
+                'DO NOT restart from "# Part I" or "# Executive Summary", and DO NOT repeat any prior section. ' +
+                'Finish only the remaining unprinted sections, ending with the consolidated Authorities & Sources table.',
+            },
+          ],
+          temperature: 0.1,
+          maxTokens: isRemote ? 24576 : 8192,
+        });
+        totalAssemblyCost += continuation.cost;
+        const contText = stripProcessText((continuation.message.content ?? '').trim());
+        if (contText.length > 0) {
+          // Guard against models that ignore "do not restart" and regenerate from Part I:
+          // if the continuation restarts the whole document and is longer, replace rather than glue.
+          const restartedFromTop =
+            /^#\s+Part\s+I\b/i.test(contText) ||
+            /^#{1,2}\s+Executive\s+Summary\b/i.test(contText);
+          if (restartedFromTop) {
+            logger.warn('Continuation restarted from top — replacing partial output instead of duplicating', {
+              partialChars: assembledText.length,
+              replacementChars: contText.length,
+            });
+            if (contText.length >= assembledText.length) {
+              assembledText = contText;
+            }
+          } else {
+            // Avoid gluing mid-word without spacing if continuation starts with a heading
+            const sep = /^#{1,6}\s/.test(contText) ? '\n\n' : '';
+            assembledText = `${assembledText}${sep}${contText}`;
+          }
+        }
+      }
 
       if (result.cost > 0) {
         session.updateCost(session.accumulatedCost + result.cost);
@@ -364,7 +419,19 @@ logger.info('Assembly context diagnostic', {
       // `localQualityGate` is kept defined for future use if a config flag
       // ever opts back in.
       void localQualityGate;
-      logger.info('Quality gate skipped (local provider)', { attempt });
+      if (config.local.finalVerifierEnabled && isRemoteOpenAICompat()) {
+        logger.info('Running deterministic citation sweep + 2-pass final verification', {
+          sessionId: session.id,
+          pass1Model: config.local.finalVerifierPass1Model,
+          pass2Model: config.local.finalVerifierPass2Model,
+        });
+        const verified = await runTwoPassFinalVerification(assembledText, session, request);
+        if (verified.applied) {
+          assembledText = verified.text;
+        }
+      } else {
+        logger.info('Quality gate skipped (local provider)', { attempt });
+      }
       logger.info('Assembly complete', { attempt, chars: assembledText.length, cost: totalAssemblyCost.toFixed(2) });
       logger.info('─'.repeat(60));
       emitAssemblyComplete(session, totalAssemblyCost);

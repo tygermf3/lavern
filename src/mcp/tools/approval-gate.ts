@@ -42,19 +42,21 @@ export function createApprovalTools(session: SessionState) {
       ]).describe('Type of approval gate. quality_escalation: the evaluator failed the work after all revision loops — the client decides whether to deliver anyway.'),
       summary: z.string()
         .describe('Human-readable summary of what needs approval'),
-      details: z.string()
-        .describe('Detailed information: evidence, quotes, agent debate outcomes'),
-      proposed_action: z.string()
-        .describe('What will happen if approved'),
+      details: z.string().optional()
+        .describe('Detailed information: evidence, quotes, agent debate outcomes (defaults to summary if omitted)'),
+      proposed_action: z.string().optional()
+        .describe('What will happen if approved (defaults to "Proceed with proposed action" if omitted)'),
     },
     async (args) => {
+      const rawDetails = args.details ?? args.summary;
+      const proposedAction = args.proposed_action ?? 'Proceed with proposed action';
       // An unresolved quality escalation is put in front of the human
       // verbatim, whatever the orchestrator chose to write: the client must
       // know they are approving work that failed Lavern's own quality bar.
       const esc = session.genericWorkflow?.qualityEscalation;
       const details = esc && !esc.resolvedBy
-        ? `QUALITY ESCALATION — the independent evaluator FAILED this work at ${esc.score.toFixed(2)} after ${esc.revisions}/${esc.maxRevisions} revisions.\nFailure reasons:\n${esc.failureReasons.map((r, i) => `${i + 1}. ${r}`).join('\n') || '(none recorded)'}\nApproving delivers work that did not clear Lavern's own quality bar.\n\n${args.details}`
-        : args.details;
+        ? `QUALITY ESCALATION — the independent evaluator FAILED this work at ${esc.score.toFixed(2)} after ${esc.revisions}/${esc.maxRevisions} revisions.\nFailure reasons:\n${esc.failureReasons.map((r, i) => `${i + 1}. ${r}`).join('\n') || '(none recorded)'}\nApproving delivers work that did not clear Lavern's own quality bar.\n\n${rawDetails}`
+        : rawDetails;
 
       // One identity per request: events, the pending-gate API, the dialog,
       // the webhook and the audit record all carry it, and a decision must
@@ -63,7 +65,7 @@ export function createApprovalTools(session: SessionState) {
         gateType: args.gate_type,
         summary: args.summary,
         details,
-        proposedAction: args.proposed_action,
+        proposedAction,
       });
       // An open escalation is answered by THIS request and no other.
       if (esc && !esc.resolvedBy) esc.gateId = gateRequest.gateId;

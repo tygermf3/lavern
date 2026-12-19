@@ -24,7 +24,7 @@ import { assessCompletion, markIncomplete } from '../workflows/completion.js';
 import { handleSessionError } from '../utils/error-recovery.js';
 import { config } from '../config.js';
 import { localChat, isRemoteOpenAICompat } from './local.js';
-import { buildToolRegistry } from './tool-converter.js';
+import { buildToolRegistry, selectToolsForStep, compactDocumentText } from './tool-converter.js';
 import { assembleLocalDocument } from './local-assembler.js';
 import { AUTHORITY_WATERFALL_PROMPT } from '../connectors/authority-waterfall.js';
 import { existsSync, readFileSync } from 'fs';
@@ -120,8 +120,10 @@ export async function runLocalWorkflow(
     : '';
 
   const waterfallSuffix = template.id === 'tabulate' ? '' : `\n${AUTHORITY_WATERFALL_PROMPT}`;
+  const isRemoteProvider = detectRemoteProvider();
+  const providerLabel = isRemoteProvider ? 'OpenRouter / Remote OpenAI-compatible' : 'Local';
   const systemPrompt = soulPrefix + personalityPrefix + template.orchestratorPrompt + waterfallSuffix +
-    `\n\n## Provider Note\nYou are running on Local (${model}). You are a single orchestrator — there are no subagents. Execute all analysis steps yourself using the available tools. Work through each workflow step methodically.`;
+    `\n\n## Provider Note\nYou are running on ${providerLabel} (${model}). You are a single orchestrator — there are no subagents. Execute all analysis steps yourself using the available tools. Work through each workflow step methodically.\n- **Efficiency rule:** Batch independent read-only tool calls in a SINGLE turn (parallel tool calling) — e.g., call \`get_current_step\`, memory/KB lookups, \`search_offline_statutes\`, and \`read_document_section\`/\`search_document\` together instead of 1 tool per turn.\n- **Large documents & intake pacing:** Any large document summarized with a Table of Contents in the prompt is stored locally in full with zero data lost. In \`intake\`, do NOT walk huge packets chunk-by-chunk (findings cannot be posted in \`intake\`) — review the inline docs + TOC, run memory/KB/statute intake checks, and advance to \`decomposition\` / \`workstream_execution\`. During analysis/workstream steps, read sections/chunks via \`read_document_section\` (heading or \`start_char\`) and \`search_document\`, posting findings with exact verbatim quotes via \`post_finding\` as you read each chunk (older raw chunks are automatically rolled out of context once read to keep latency fast).`;
 
   // ── Build user prompt (reuse existing logic) ──────────────────────
   const userPrompt = buildPromptFromRequest(request, template, classification, session);
@@ -131,7 +133,7 @@ export async function runLocalWorkflow(
   // envelope, not a callable MCP server — we build the registry directly
   // from the same tool array that the Anthropic path wraps. See the
   // `buildShemTools` exporter in src/mcp/server.ts.
-  const toolRegistry = buildToolRegistry(buildShemTools(session, template));
+  const toolRegistry = buildToolRegistry(buildShemTools(session, template), template.availableTools);
 // start mfn block
 const verificationToolDefinition = toolRegistry.definitions.find(
   definition => definition.function.name === 'record_pass_result'
@@ -178,13 +180,44 @@ logger.info('Verification tool schema diagnostic', {
         session.genericWorkflow?.completedSteps.includes(
           finalWorkflowStep
         ) === true;
+        const currentStep = session.genericWorkflow?.currentStep ?? template.steps[0];
+        const activeTools = selectToolsForStep(toolRegistry, template, currentStep);
+        if (turns === 0) {
+          const activeToolChars = JSON.stringify(activeTools).length;
+          const rawDocChars = session.documents.reduce((acc, d) => acc + (d.fullText?.length ?? 0), 0);
+          logger.info('Turn-1 payload telemetry', {
+            sessionId: session.id,
+            workflow: template.id,
+            step: currentStep,
+            systemChars: systemPrompt.length,
+            userChars: userPrompt.length,
+            rawDocChars,
+            activeToolCount: activeTools.length,
+            totalTemplateTools: toolRegistry.definitions.length,
+            activeToolChars,
+            estPromptTokens: Math.round((systemPrompt.length + userPrompt.length + activeToolChars) / 4),
+          });
+        }
+        if (isRemoteProvider) {
+          const maxCtxChars = Number(process.env.LAVERN_REMOTE_MAX_CONTEXT_CHARS) || 240_000;
+          const compactedCount = compactStaleToolResults(messages, maxCtxChars);
+          if (compactedCount > 0) {
+            logger.info('Compacted stale tool results to stay under OpenRouter timeout ceiling', {
+              sessionId: session.id,
+              turn: turns + 1,
+              compactedCount,
+              maxCtxChars,
+            });
+          }
+        }
         const result = await localChat({
         model,
         messages,
-        tools: toolRegistry.definitions,
+        tools: activeTools,
         toolChoice: readyForFinalResponse ? 'none' : 'auto',
         temperature: model === 'gpt-oss:20b' ? 1.0 : 0.1,    // mfn changed from 0.1 to 1 for gpt-oss:20b to reduce hallucinations and improve reasoning
         maxTokens: 10240,  // mfn increased from 8192
+        signal: session.haltController.signal,
         ...(model === 'gpt-oss:20b'
         ? { reasoningEffort: 'medium' as const }
         : {}),
@@ -567,17 +600,21 @@ findingShapes:
     }
 
   } catch (error) {
-    const sessionError = handleSessionError(session, error);
-    logger.error('Workflow error', { workflow: template.id, step: sessionError.step, error: sessionError.cause });
+    if (session.isHalted()) {
+      logger.info('Session halted during LLM call — stopping cleanly');
+    } else {
+      const sessionError = handleSessionError(session, error);
+      logger.error('Workflow error', { workflow: template.id, step: sessionError.step, error: sessionError.cause });
 
-    session.events.emitEvent({
-      type: 'session_end',
-      sessionId: session.id,
-      totalCost,
-      duration: 0,
-      timestamp: eventTimestamp(),
-    });
-    throw error;
+      session.events.emitEvent({
+        type: 'session_end',
+        sessionId: session.id,
+        totalCost,
+        duration: 0,
+        timestamp: eventTimestamp(),
+      });
+      throw error;
+    }
   }
 
   // ── Completion contract — only a finished workflow may be delivered ──
@@ -767,6 +804,67 @@ if (template.id === 'full-bench') {
 
 // ── Prompt Builder (duplicated from executor.ts to avoid circular deps) ──
 
+function detectRemoteProvider(): boolean {
+  try {
+    return isRemoteOpenAICompat();
+  } catch {
+    return Boolean(config.local.apiKey);
+  }
+}
+
+/**
+ * Rolling compaction of stale large tool results in `messages[]` so multi-turn
+ * reading of 300k+ char packets never pushes OpenRouter prompt tokens past the
+ * ~100k-token 5-minute upstream timeout cliff.
+ *
+ * - Keeps the 3 most recent large tool results verbatim so the model has full
+ *   working context for its active clauses.
+ * - Never compacts the Full Bench candidate deliverable.
+ * - Replaces older >3,000-char tool outputs with a 1-line summary preserving
+ *   the first heading/range line so the model knows what it already read and
+ *   can re-fetch any slice on demand.
+ */
+function compactStaleToolResults(messages: ChatMessage[], maxContextChars: number): number {
+  let totalChars = messages.reduce(
+    (sum, m) => sum + (typeof m.content === 'string' ? m.content.length : 0),
+    0,
+  );
+  if (totalChars <= maxContextChars) return 0;
+
+  const largeToolIndices: number[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i];
+    if (
+      m.role === 'tool' &&
+      typeof m.content === 'string' &&
+      m.content.length > 3_000 &&
+      !m.content.includes('--- BEGIN CANDIDATE DELIVERABLE ---')
+    ) {
+      largeToolIndices.push(i);
+    }
+  }
+
+  // Keep the 3 most recent large tool outputs verbatim
+  const candidates = largeToolIndices.slice(0, Math.max(0, largeToolIndices.length - 3));
+  let compacted = 0;
+
+  for (const idx of candidates) {
+    if (totalChars <= maxContextChars) break;
+    const m = messages[idx];
+    if (m.role !== 'tool' || typeof m.content !== 'string') continue;
+    const firstLine = m.content.split('\n').find(l => l.trim().length > 0)?.slice(0, 140) ?? 'tool output';
+    const oldLen = m.content.length;
+    const replacement =
+      `[Compacted earlier tool output (${oldLen.toLocaleString()} chars): ${firstLine} — ` +
+      `already read; re-call read_document_section / search_document if you need to re-quote verbatim.]`;
+    messages[idx] = { ...m, content: replacement };
+    totalChars -= (oldLen - replacement.length);
+    compacted++;
+  }
+
+  return compacted;
+}
+
 function buildPromptFromRequest(
   request: LegalRequest,
   template: WorkflowTemplate,
@@ -795,53 +893,99 @@ function buildPromptFromRequest(
     }
   }
 
-  // v0.14.5 — embed full document text inline
-  // Local Ollama models use a tighter budget (50k/110k); remote OpenAI-compatible
-  // endpoints (e.g. OpenRouter 1M-context models) get generous headroom so multi-doc
-  // packets aren't truncated or skipped.
+  // Smart Hybrid Document Loading:
+  // - Local Ollama uses 50k/110k inline budgets (unchanged).
+  // - Remote OpenAI-compatible endpoints (OpenRouter) embed smaller critical documents
+  //   (declarations, attestations, valuations, notes <= 35k chars) 100% inline, while
+  //   indexing massive multi-form packets (> 35k chars) with a full Table of Contents,
+  //   defined terms, and opening excerpt so Turn-1 stays fast (~25k tokens instead of 113k+)
+  //   and every clause remains 100% readable via `read_document_section` (heading or start_char)
+  //   and `search_document`. Budgets are overridable via LAVERN_REMOTE_* env vars.
   if (session.documents.length > 0) {
-    const isRemote = isRemoteOpenAICompat();
-    const PER_DOC_BUDGET = isRemote ? 600_000 : 50_000;
-    const TOTAL_BUDGET   = isRemote ? 1_500_000 : 110_000;
+    const isRemote = detectRemoteProvider();
+    const PER_DOC_INLINE = isRemote
+      ? (Number(process.env.LAVERN_REMOTE_PER_DOC_INLINE_CHARS) || 35_000)
+      : 50_000;
+    const TOTAL_BUDGET = isRemote
+      ? (Number(process.env.LAVERN_REMOTE_TOTAL_INLINE_CHARS) || 90_000)
+      : 110_000;
+    const LARGE_DOC_PREVIEW = isRemote
+      ? (Number(process.env.LAVERN_REMOTE_LARGE_DOC_PREVIEW_CHARS) || 12_000)
+      : 0;
     let remaining = TOTAL_BUDGET;
 
     parts.push('\n══════════════════════════════════════════════════════════════');
-    parts.push('UPLOADED DOCUMENTS — full text included below');
+    parts.push('UPLOADED DOCUMENTS');
     parts.push('══════════════════════════════════════════════════════════════');
-    parts.push(`${session.documents.length} document(s) attached. Read them directly. Cite clause numbers and quote text.\n`);
+    parts.push(`${session.documents.length} document(s) attached. Smaller documents are embedded in full below; large packets include their full Table of Contents + opening excerpt and are 100% readable via \`read_document_section\` (by heading or \`start_char\` chunks) and \`search_document\`.\n`);
 
     for (let i = 0; i < session.documents.length; i++) {
       const doc = session.documents[i];
-      const docBudget = Math.min(PER_DOC_BUDGET, remaining);
-      if (docBudget <= 0) {
-        parts.push(`### Document ${i + 1}: ${doc.name} — [skipped: budget exceeded]`);
-        continue;
+      const text = compactDocumentText(doc.fullText ?? '');
+      const rawLen = (doc.fullText ?? '').length;
+      const flatHeadings = doc.sections.flatMap(s => [
+        s.heading,
+        ...s.children.slice(0, 6).map(c => `  - ${c.heading}`),
+      ]);
+
+      parts.push(`### Document ${i + 1} (document_index: ${i}): ${doc.name}`);
+      parts.push(`   ${doc.pageCount} pages · ${doc.wordCount.toLocaleString()} words · ${rawLen.toLocaleString()} chars`);
+      if (doc.definedTerms.length > 0) {
+        parts.push(`   Defined terms: ${doc.definedTerms.slice(0, 25).join(', ')}${doc.definedTerms.length > 25 ? '…' : ''}`);
       }
-      const headings = doc.sections.slice(0, 10).map(s => s.heading).join(', ');
-      parts.push(`### Document ${i + 1}: ${doc.name}`);
-      parts.push(`   ${doc.pageCount} pages · ${doc.wordCount.toLocaleString()} words${headings ? ` · sections: ${headings}` : ''}`);
-      parts.push('');
-      const text = doc.fullText ?? '';
-      if (text.length <= docBudget) {
-        parts.push('--- BEGIN ' + doc.name + ' ---');
+
+      const docBudget = Math.min(PER_DOC_INLINE, remaining);
+      if (text.length <= docBudget && docBudget > 0) {
+        if (flatHeadings.length > 0) {
+          parts.push(`   Sections: ${flatHeadings.slice(0, 12).join(', ')}`);
+        }
+        parts.push('');
+        parts.push('--- BEGIN ' + doc.name + ' (FULL TEXT) ---');
         parts.push(text);
         parts.push('--- END ' + doc.name + ' ---\n');
         remaining -= text.length;
-      } else {
+      } else if (isRemote) {
+        // Hybrid mode for large documents on OpenRouter: full TOC + opening excerpt + lossless tool access
+        if (flatHeadings.length > 0) {
+          parts.push(`   Table of Contents (${flatHeadings.length} headings):`);
+          parts.push(flatHeadings.slice(0, 60).map(h => `     • ${h}`).join('\n'));
+          if (flatHeadings.length > 60) {
+            parts.push(`     • …and ${flatHeadings.length - 60} more (call list_documents for full TOC)`);
+          }
+        }
+        parts.push('');
+        const previewBudget = Math.min(LARGE_DOC_PREVIEW, Math.max(remaining, 0));
+        if (previewBudget > 0) {
+          parts.push(`--- BEGIN ${doc.name} (OPENING EXCERPT: first ${previewBudget.toLocaleString()} of ${text.length.toLocaleString()} chars) ---`);
+          parts.push(text.slice(0, previewBudget));
+          parts.push('--- END OPENING EXCERPT ---');
+          remaining -= previewBudget;
+        }
+        parts.push(
+          `[FULL DOCUMENT STORED LOCALLY — ZERO DATA LOST (${rawLen.toLocaleString()} raw chars). ` +
+          `Inspect every relevant form, endorsement, exclusion, and clause using: ` +
+          `\`read_document_section(document_index=${i}, section="<heading>")\`, ` +
+          `sequential chunks \`read_document_section(document_index=${i}, section="full", start_char=${previewBudget}, max_chars=25000)\`, ` +
+          `or \`search_document(query="<term>")\`.]\n`
+        );
+      } else if (docBudget > 0) {
         const head = text.slice(0, Math.floor(docBudget * 0.65));
         const tail = text.slice(-Math.floor(docBudget * 0.30));
+        parts.push('');
         parts.push('--- BEGIN ' + doc.name + ' (truncated) ---');
         parts.push(head);
-        parts.push('\n[…middle truncated to fit context…]\n');
+        parts.push('\n[…middle truncated to fit context — use `read_document_section` / `search_document` for missing sections…]\n');
         parts.push(tail);
         parts.push('--- END ' + doc.name + ' ---\n');
         remaining -= (head.length + tail.length);
+      } else {
+        parts.push(`[Document stored locally — use \`read_document_section(document_index=${i}, section="full", start_char=0, max_chars=25000)\` or \`search_document\` to read.]\n`);
       }
     }
     parts.push('══════════════════════════════════════════════════════════════');
     parts.push('END OF UPLOADED DOCUMENTS');
     parts.push('══════════════════════════════════════════════════════════════\n');
-    parts.push('Cite clause numbers and quote verbatim from the text above. Do not paraphrase from memory of standard contract language.\n');
+    parts.push('Cite exact document name, form/section number, and quote verbatim from the inline text or `read_document_section`/`search_document` results. Never guess or paraphrase missing sections — read them with tools.\n');
   }
 
   parts.push(`\nRouter Classification:`);

@@ -115,6 +115,14 @@ export const config = {
     defaultModel: process.env.LAVERN_LOCAL_DEFAULT_MODEL ?? 'gemma3:4b',
     routerModel: process.env.LAVERN_LOCAL_ROUTER_MODEL ?? 'gemma3:4b',
     assemblyModel: process.env.LAVERN_LOCAL_ASSEMBLY_MODEL ?? 'gemma3:4b',
+    fallbackModels: (process.env.LAVERN_LOCAL_FALLBACK_MODELS ?? '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean),
+    firstTokenTimeoutMs: safeInt(process.env.LAVERN_REMOTE_FIRST_TOKEN_TIMEOUT_MS, 75_000),
+    finalVerifierEnabled: process.env.LAVERN_FINAL_VERIFIER_ENABLED === 'true',
+    finalVerifierPass1Model: process.env.LAVERN_FINAL_VERIFIER_PASS1_MODEL ?? 'z-ai/glm-5.3:free',
+    finalVerifierPass2Model: process.env.LAVERN_FINAL_VERIFIER_PASS2_MODEL ?? 'nvidia/nemotron-3.5-super-vl:free',
   },
 
   // ── Connectors (external legal-data sources) ─────────────────────────

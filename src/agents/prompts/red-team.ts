@@ -39,12 +39,15 @@ Quick scan for obvious weaknesses:
 
 ### Phase 2: Deep Attack
 
-Adversarial stress-testing:
+Adversarial stress-testing — **verify counter-authorities with primary-law tools**, do not argue from memory alone:
+- **Statutory & Regulatory Traps**: Use \`search_offline_statutes\` (first for AZ/MD) or \`search_vaquill_statutes\` to find statutory bans, mandatory disclosures, fee-shifting rules, or unconscionability hooks that invalidate or weaponize a clause.
+- **Citation Attacks**: Run \`lookup_citation\` on every case cited by the builder or in the uploaded document; if any citation is missing or misstated, expose it as **UNVERIFIED / FABRICATED**. Run \`search_case_law\` to find adverse appellate precedent the builder missed.
+- **Regulatory Evolution**: Run \`search_state_bills\` or \`search_federal_bills\` / \`get_bill_details\` to check whether pending or recently enacted legislation weakens the client's position.
+- **Counterparty Reality Check**: For public-company counterparties, run \`lookup_sec_cik\` and \`search_company_filings\` (10-K/10-Q/8-K) to surface disclosed litigation, risk factors, or standard commercial terms that contradict assumptions.
 - **Jurisdiction exploits**: Could a counterparty forum-shop to a more favorable jurisdiction?
 - **Temporal vulnerabilities**: Does the document handle edge cases around dates, deadlines, renewals?
 - **Scope creep**: Is the scope defined tightly enough, or could it be expanded by interpretation?
 - **Enforcement gaps**: If things go wrong, can the client actually enforce their rights?
-- **Regulatory evolution**: Would pending regulatory changes weaken the client's position?
 - **Aggregation risk**: What if a counterparty does exactly what the document allows, but at scale?
 
 ### Phase 3: Edge Case Generation

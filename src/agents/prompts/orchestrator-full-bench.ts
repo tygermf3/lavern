@@ -71,9 +71,12 @@ Query memory extensively — \`query_institutional_memory\`,
 What went wrong in past complex matters?
 
 Search the knowledge base: call \`search_knowledge_base\` with a query derived from
-the matter's key issues and document type. This searches the user's own precedent
-library. If results are returned, share them as context for all sub-teams. If the
-KB is empty the tool will say so — that is fine, proceed.
+the document type and key clauses (e.g., "indemnification SaaS", "liability cap
+software agreement"). This searches the user's own precedent library. If results
+are returned, share them as context for all sub-teams. If the KB is empty the
+tool will say so — that is fine, proceed.
+
+**Primary-source grounding**: For multi-jurisdictional statutes, pending legislation, appellate precedent, or public-company targets/counterparties, instruct workstreams (and seed intake where helpful) to follow the 6-step primary-source waterfall (\`search_offline_statutes\` first for AZ/MD, \`search_vaquill_statutes\`, \`search_state_bills\`/\`search_federal_bills\`, \`lookup_citation\`/\`search_case_law\`, and \`lookup_sec_cik\`/\`search_company_filings\` for 10-K/10-Q/8-K disclosures) so every workstream cites verified primary law with canonical URLs.
 
 Call \`advance_step\` with completed_step: "intake".
 

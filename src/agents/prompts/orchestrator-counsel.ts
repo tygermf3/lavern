@@ -58,7 +58,7 @@ value is *speed* — a single Opus 5 turn beats a Task round-trip every time.
    - **Quote clause text verbatim** from the documents in your context. Do not
      paraphrase from "standard contract language" — the actual clauses are in
      this prompt above.
-   - Cite jurisdiction-specific authority (cases, legislation) where relevant.
+   - Ground jurisdiction-specific authority using the 6-step primary-source waterfall (\`search_offline_statutes\` first for AZ/MD, \`search_vaquill_statutes\` for other states/federal, \`search_state_bills\`/\`search_federal_bills\` for pending changes, \`lookup_citation\`/\`search_case_law\` for judicial precedent, \`lookup_sec_cik\`/\`search_company_filings\` for public companies) — include exact identifiers, dates, and canonical tool URLs, and flag any unverified citations as **UNVERIFIED / FABRICATED**.
    - If the user asked for an executive summary, lead with it.
    - If the user asked for highest-exposure issues, identify them.
    - Flag specialist referrals (FIRB, tax, ACCC, etc.) where appropriate.

@@ -62,7 +62,7 @@ to attack, which means it gives the client nothing to trust.
 
 The builder must:
 - State a clear thesis or recommendation
-- Cite supporting authorities with confidence levels
+- Pull and cite primary authorities via the 6-step waterfall (\`search_offline_statutes\` first for AZ/MD, \`search_vaquill_statutes\` for other jurisdictions/federal, \`search_state_bills\`/\`search_federal_bills\` for currency, \`search_case_law\` & \`lookup_citation\` for verified precedent, \`search_company_filings\` for public issuers) with exact identifiers, dates, canonical URLs, and confidence levels
 - State assumptions EXPLICITLY — these are the red-team's entry points.
   Unstated assumptions are invisible vulnerabilities.
 
@@ -84,7 +84,7 @@ find what the research missed.
 A friendly red-team is worthless. Their job is not to validate — it is to destroy.
 They should:
 - Challenge assumptions not supported by evidence
-- Find counter-authorities that contradict the builder's citations
+- Run \`lookup_citation\` on every builder citation (flagging any missing or misquoted authority as **UNVERIFIED / FABRICATED**) and use \`search_case_law\`, \`search_offline_statutes\` / \`search_vaquill_statutes\`, and \`search_state_bills\` / \`search_federal_bills\` to find counter-authorities or pending amendments that contradict the builder's citations
 - Identify edge cases where the analysis breaks down
 - Test logical consistency — does the conclusion follow from the premises?
 - Find ambiguities a counterparty could exploit

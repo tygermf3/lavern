@@ -24,8 +24,9 @@ import { assessCompletion, markIncomplete } from '../workflows/completion.js';
 import { handleSessionError } from '../utils/error-recovery.js';
 import { config } from '../config.js';
 import { mistralChat } from './mistral.js';
-import { buildToolRegistry } from './tool-converter.js';
+import { buildToolRegistry, selectToolsForStep, compactDocumentText } from './tool-converter.js';
 import { assembleMistralDocument } from './mistral-assembler.js';
+import { AUTHORITY_WATERFALL_PROMPT } from '../connectors/authority-waterfall.js';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import type { SessionState } from '../session/session-state.js';
@@ -118,7 +119,8 @@ export async function runMistralWorkflow(
     ? `\n## Your Orchestrator Personality\nYou are "${orchestratorProfile.displayName}" — ${orchestratorProfile.tagline}\nWork style: ${orchestratorProfile.personality.workStyle}\n\n`
     : '';
 
-  const systemPrompt = soulPrefix + personalityPrefix + template.orchestratorPrompt +
+  const waterfallSuffix = template.id === 'tabulate' ? '' : `\n${AUTHORITY_WATERFALL_PROMPT}`;
+  const systemPrompt = soulPrefix + personalityPrefix + template.orchestratorPrompt + waterfallSuffix +
     `\n\n## Provider Note\nYou are running on Mistral (${model}). You are a single orchestrator — there are no subagents. Execute all analysis steps yourself using the available tools. Work through each workflow step methodically.`;
 
   // ── Build user prompt (reuse existing logic) ──────────────────────
@@ -129,7 +131,7 @@ export async function runMistralWorkflow(
   // envelope, not a callable MCP server — we build the registry directly
   // from the same tool array that the Anthropic path wraps. See the
   // `buildShemTools` exporter in src/mcp/server.ts.
-  const toolRegistry = buildToolRegistry(buildShemTools(session, template));
+  const toolRegistry = buildToolRegistry(buildShemTools(session, template), template.availableTools);
 
   // ── Initialize conversation ───────────────────────────────────────
   const messages: ChatMessage[] = [
@@ -155,10 +157,12 @@ export async function runMistralWorkflow(
         break;
       }
 
+      const currentStep = session.genericWorkflow?.currentStep ?? template.steps[0];
+      const activeTools = selectToolsForStep(toolRegistry, template, currentStep);
       const result = await mistralChat({
         model,
         messages,
-        tools: toolRegistry.definitions,
+        tools: activeTools,
         toolChoice: 'auto',
         temperature: 0.1,
         maxTokens: 8192,
@@ -415,7 +419,7 @@ function buildPromptFromRequest(
       parts.push(`### Document ${i + 1}: ${doc.name}`);
       parts.push(`   ${doc.pageCount} pages · ${doc.wordCount.toLocaleString()} words${headings ? ` · sections: ${headings}` : ''}`);
       parts.push('');
-      const text = doc.fullText ?? '';
+      const text = compactDocumentText(doc.fullText ?? '');
       if (text.length <= docBudget) {
         parts.push('--- BEGIN ' + doc.name + ' ---');
         parts.push(text);

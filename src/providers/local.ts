@@ -13,6 +13,9 @@
 
 import OpenAI from 'openai';
 import { config } from '../config.js';
+import { createLogger } from '../utils/logger.js';
+
+const logger = createLogger('LOCAL-PROVIDER');
 
 // ── Pricing ─────────────────────────────────────────────────────────────
 // On-device inference is free at the API layer. We expose a zero
@@ -150,8 +153,13 @@ export interface LocalChatOptions {
   temperature?: number;
   maxTokens?: number;
   /** Optional reasoning effort for models that support it. */
-  reasoningEffort?: 'none' | 'low' | 'medium' | 'high';  /** Optional override for request timeout in ms. Local models can be slow. */
+  reasoningEffort?: 'none' | 'low' | 'medium' | 'high';
+  /** Optional override for request timeout in ms. Local models can be slow. */
   timeoutMs?: number;
+  /** Optional AbortSignal to cancel in-flight requests and retry backoff immediately on session halt. */
+  signal?: AbortSignal;
+  /** When true, pin this call to `options.model` without rotating to `fallbackModels` (used by Dissent/Quorum seats). */
+  disableFallback?: boolean;
 }
 
 export interface LocalChatResult {
@@ -192,44 +200,267 @@ export async function localChat(options: LocalChatOptions): Promise<LocalChatRes
     });
   }
 
-  const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
-  const MAX_RETRIES = 3;
+  const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504, 520, 522, 523, 524]);
+  const remoteCompat = isRemoteOpenAICompat();
+  const configuredFallbacks = remoteCompat && !options.disableFallback ? (config.local.fallbackModels ?? []) : [];
+  const modelChain = [
+    options.model,
+    ...configuredFallbacks.filter(m => m && m !== options.model),
+  ];
+  const maxAttempts = options.disableFallback ? 2 : Math.max(4, modelChain.length + 1);
+  const firstTokenTimeoutMs = config.local.firstTokenTimeoutMs ?? 75_000;
   let response: OpenAI.Chat.Completions.ChatCompletion | undefined;
+  let streamedResult: LocalChatResult | undefined;
   let lastError: unknown;
 
-  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (options.signal?.aborted) {
+      throw new Error('Request aborted (session halted).');
+    }
+    const activeModel = modelChain[attempt % modelChain.length];
+    const endpointLabel = remoteCompat
+      ? `OpenAI-compatible endpoint (${activeModel})`
+      : `Local Ollama (${activeModel})`;
+    const attemptBody: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming = {
+      ...requestBody,
+      model: activeModel,
+    };
+
+    const attemptController = new AbortController();
+    let watchdogTimedOut = false;
+    let watchdogTimer: ReturnType<typeof setTimeout> | undefined;
+    const onParentAbort = () => attemptController.abort(options.signal?.reason);
+    if (options.signal) {
+      if (options.signal.aborted) {
+        throw new Error('Request aborted (session halted).');
+      }
+      options.signal.addEventListener('abort', onParentAbort, { once: true });
+    }
+    const armWatchdog = (ms: number) => {
+      if (watchdogTimer) clearTimeout(watchdogTimer);
+      watchdogTimer = setTimeout(() => {
+        watchdogTimedOut = true;
+        attemptController.abort(new Error(`First-token/idle timeout after ${ms}ms on ${activeModel}`));
+      }, ms);
+    };
+    const clearWatchdog = () => {
+      if (watchdogTimer) {
+        clearTimeout(watchdogTimer);
+        watchdogTimer = undefined;
+      }
+    };
+
     try {
-      response = await client.chat.completions.create(requestBody, {
+      if (remoteCompat) {
+        // Arm a fast first-token watchdog (default 75s) so congested :free models
+        // fail over promptly instead of waiting 5 minutes for an upstream 504.
+        armWatchdog(firstTokenTimeoutMs);
+
+        const stream = await client.chat.completions.create(
+          {
+            ...attemptBody,
+            stream: true,
+            stream_options: { include_usage: true },
+          },
+          { timeout: options.timeoutMs ?? 3_600_000, signal: attemptController.signal },
+        );
+
+        const contentParts: string[] = [];
+        const reasoningParts: string[] = [];
+        const toolCallMap = new Map<
+          number,
+          { id: string; type: 'function'; function: { name: string; arguments: string } }
+        >();
+        let finishReason: string | null = null;
+        let streamModel = activeModel;
+        let streamUsage: OpenAI.Completions.CompletionUsage | undefined;
+        let receivedFirstMeaningfulDelta = false;
+
+        for await (const chunk of stream) {
+          if (options.signal?.aborted) {
+            throw new Error('Request aborted (session halted).');
+          }
+          const embeddedErr = (chunk as unknown as {
+            error?: { message?: string; code?: number | string };
+          }).error;
+          if (embeddedErr) {
+            const embeddedCode = typeof embeddedErr.code === 'number' ? embeddedErr.code : undefined;
+            const streamErr = new Error(
+              `${endpointLabel} stream error (code ${embeddedErr.code ?? 'unknown'}: ${embeddedErr.message ?? 'unknown error'})`
+            );
+            if (embeddedCode !== undefined) {
+              Object.assign(streamErr, { status: embeddedCode });
+            }
+            throw streamErr;
+          }
+
+          if (chunk.model) streamModel = chunk.model;
+          if (chunk.usage) streamUsage = chunk.usage;
+
+          const deltaChoice = chunk.choices?.[0];
+          if (!deltaChoice) continue;
+
+          if (deltaChoice.finish_reason) {
+            finishReason = deltaChoice.finish_reason;
+          }
+          const rawDelta = deltaChoice.delta as typeof deltaChoice.delta & { reasoning?: string };
+          if (rawDelta?.reasoning) {
+            if (!receivedFirstMeaningfulDelta) receivedFirstMeaningfulDelta = true;
+            armWatchdog(180_000);
+            reasoningParts.push(rawDelta.reasoning);
+          }
+          if (deltaChoice.delta?.content) {
+            if (!receivedFirstMeaningfulDelta) receivedFirstMeaningfulDelta = true;
+            armWatchdog(180_000);
+            contentParts.push(deltaChoice.delta.content);
+          }
+          if (deltaChoice.delta?.tool_calls) {
+            if (!receivedFirstMeaningfulDelta) receivedFirstMeaningfulDelta = true;
+            armWatchdog(180_000);
+            for (const tc of deltaChoice.delta.tool_calls) {
+              const idx = tc.index ?? 0;
+              let entry = toolCallMap.get(idx);
+              if (!entry) {
+                entry = { id: '', type: 'function', function: { name: '', arguments: '' } };
+                toolCallMap.set(idx, entry);
+              }
+              if (tc.id) entry.id = tc.id;
+              if (tc.function?.name) entry.function.name += tc.function.name;
+              if (tc.function?.arguments) entry.function.arguments += tc.function.arguments;
+            }
+          }
+        }
+        clearWatchdog();
+
+        const toolCalls = [...toolCallMap.entries()]
+          .sort((a, b) => a[0] - b[0])
+          .map(([, tc]) => tc);
+
+        if (contentParts.length === 0 && toolCalls.length === 0 && !finishReason) {
+          const emptyErr = new Error(
+            `${endpointLabel} returned an empty stream — response may have been rate-limited, filtered, or dropped.`
+          );
+          Object.assign(emptyErr, { status: 503 });
+          throw emptyErr;
+        }
+
+        const pricing = LOCAL_PRICING[activeModel] ?? DEFAULT_LOCAL_PRICING;
+        const inputTokens = streamUsage?.prompt_tokens ?? 0;
+        const outputTokens = streamUsage?.completion_tokens ?? 0;
+        const cost = (inputTokens * pricing.input / 1_000_000) +
+                     (outputTokens * pricing.output / 1_000_000);
+
+        const assembledMessage: OpenAI.Chat.Completions.ChatCompletionMessage = {
+          role: 'assistant',
+          content: contentParts.length > 0 ? contentParts.join('') : null,
+          refusal: null,
+          ...(toolCalls.length > 0 ? { tool_calls: toolCalls } : {}),
+        };
+        if (reasoningParts.length > 0) {
+          Object.assign(assembledMessage, { reasoning: reasoningParts.join('') });
+        }
+
+        streamedResult = {
+          message: assembledMessage,
+          usage: streamUsage,
+          finishReason,
+          model: streamModel,
+          cost,
+        };
+        break;
+      }
+
+      const candidate = await client.chat.completions.create(attemptBody, {
         timeout: options.timeoutMs ?? 3_600_000,
+        signal: attemptController.signal,
       });
+
+      // OpenRouter frequently returns HTTP 200 with an embedded `{ error: { code, message } }`
+      // and no `choices` array when an upstream (:free or busy) provider rate-limits or drops.
+      if (!candidate.choices || candidate.choices.length === 0) {
+        const embeddedErr = (candidate as unknown as {
+          error?: { message?: string; code?: number | string; metadata?: unknown };
+        }).error;
+        const embeddedCode = typeof embeddedErr?.code === 'number' ? embeddedErr.code : undefined;
+        const detail = embeddedErr?.message
+          ? ` (code ${embeddedErr.code ?? 'unknown'}: ${embeddedErr.message})`
+          : ' — response may have been rate-limited, filtered, or empty.';
+        const emptyErr = new Error(`${endpointLabel} returned no choices${detail}`);
+        Object.assign(emptyErr, { status: embeddedCode ?? 503 });
+        throw emptyErr;
+      }
+
+      response = candidate;
       break;
     } catch (err) {
-      lastError = err;
-      const status =
-        err && typeof err === 'object' && 'status' in err && typeof (err as { status: unknown }).status === 'number'
-          ? (err as { status: number }).status
-          : undefined;
-      const msg = err instanceof Error ? err.message.toLowerCase() : '';
-      const retryable =
-        (status !== undefined && RETRYABLE_STATUS.has(status)) ||
-        msg.includes('rate limit') ||
-        msg.includes('temporarily') ||
-        msg.includes('econnreset') ||
-        msg.includes('fetch failed');
-      if (!retryable || attempt >= MAX_RETRIES) {
+      clearWatchdog();
+      if (options.signal?.aborted) {
         throw err;
       }
-      const delayMs = Math.min(2000 * Math.pow(2, attempt), 15_000);
+      const effectiveErr = watchdogTimedOut
+        ? Object.assign(new Error(`${endpointLabel} stalled >${Math.round(firstTokenTimeoutMs / 1000)}s without tokens`), { status: 504 })
+        : err;
+      lastError = effectiveErr;
+      const status =
+        effectiveErr && typeof effectiveErr === 'object' && 'status' in effectiveErr && typeof (effectiveErr as { status: unknown }).status === 'number'
+          ? (effectiveErr as { status: number }).status
+          : undefined;
+      const msg = effectiveErr instanceof Error ? effectiveErr.message.toLowerCase() : '';
+      const hasFallbackPool = modelChain.length > 1;
+      // Allow failover across candidate models even on 400/404 provider-unavailable errors on :free endpoints
+      const retryable =
+        watchdogTimedOut ||
+        (status !== undefined && RETRYABLE_STATUS.has(status)) ||
+        (hasFallbackPool && (status === 404 || status === 400)) ||
+        msg.includes('rate limit') ||
+        msg.includes('temporarily') ||
+        msg.includes('timeout') ||
+        msg.includes('stalled') ||
+        msg.includes('aborted') ||
+        msg.includes('econnreset') ||
+        msg.includes('fetch failed');
+      if (!retryable || attempt >= maxAttempts - 1) {
+        logger.error('Chat completion failed (giving up)', {
+          model: activeModel,
+          attempt: attempt + 1,
+          maxAttempts,
+          status,
+          error: effectiveErr instanceof Error ? effectiveErr.message : String(effectiveErr),
+        });
+        throw effectiveErr;
+      }
+      const nextModel = modelChain[(attempt + 1) % modelChain.length];
+      const rotatingModel = nextModel !== activeModel;
+      const delayMs = rotatingModel ? 500 : Math.min(2000 * Math.pow(2, attempt), 15_000);
+      logger.warn(
+        rotatingModel
+          ? 'OpenRouter :free model failed/stalled — failing over to fallback model'
+          : 'Transient chat completion error — retrying',
+        {
+          fromModel: activeModel,
+          toModel: nextModel,
+          attempt: attempt + 1,
+          maxAttempts,
+          status,
+          delayMs,
+          error: effectiveErr instanceof Error ? effectiveErr.message : String(effectiveErr),
+        },
+      );
       await new Promise(resolve => setTimeout(resolve, delayMs));
+    } finally {
+      clearWatchdog();
+      if (options.signal) {
+        options.signal.removeEventListener('abort', onParentAbort);
+      }
     }
   }
-  if (!response) {
-    throw lastError ?? new Error('Local / OpenAI-compatible request failed without a response.');
+  if (streamedResult) {
+    return streamedResult;
+  }
+  if (!response || !response.choices || response.choices.length === 0) {
+    throw lastError ?? new Error(`Chat completion failed without choices.`);
   }
   // end mfn request typing compatibility block
-  if (!response.choices || response.choices.length === 0) {
-    throw new Error('Local Ollama returned no choices — response may have been filtered or empty.');
-  }
   const choice = response.choices[0];
   const usage = response.usage;
 

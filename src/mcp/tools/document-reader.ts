@@ -71,23 +71,36 @@ export function createDocumentReaderTools(session: SessionState) {
 
   const readDocumentSection = tool(
     'read_document_section',
-    'Read a specific section from a document by heading text or section index. Use list_documents first to see available sections. You can also pass "full" to get the complete document text (use sparingly for large documents).',
+    'Read a specific section from a document by heading text, or read any character range of the full document (start_char + max_chars) to inspect large policy packets end-to-end with zero data loss. Use list_documents first to see available sections.',
     {
       document_index: z.number().min(0).describe('Index of the document (0-based, from list_documents)'),
-      section: z.string().describe('Section heading to search for (partial match OK), or "full" for entire document text'),
+      section: z.string().describe('Section heading to search for (partial match OK), "full" for sequential text from start_char, or "chunk:N" (0-based 25,000-char chunk)'),
+      start_char: z.number().min(0).optional().describe('Optional 0-based character offset when section is "full" (default: 0). Use to read large documents sequentially without truncation.'),
+      max_chars: z.number().min(1000).max(50000).optional().describe('Optional max characters to return when reading by offset/full (default: 25000, max: 50000).'),
     },
-    async ({ document_index, section }) => {
+    async ({ document_index, section, start_char, max_chars }) => {
       if (document_index >= session.documents.length) {
         return `Document index ${document_index} is out of range. Only ${session.documents.length} document(s) available.`;
       }
 
       const doc = session.documents[document_index];
+      const totalChars = doc.fullText.length;
 
-      if (section.toLowerCase() === 'full') {
-        // Return full text, truncated for very large documents
-        const maxChars = 50_000;
-        if (doc.fullText.length > maxChars) {
-          return `# ${doc.name} (truncated — ${doc.wordCount.toLocaleString()} words)\n\n${doc.fullText.slice(0, maxChars)}\n\n...[truncated at ${maxChars.toLocaleString()} characters. Use read_document_section with specific section headings for the rest.]`;
+      // Support sequential chunk reading: section="chunk:N" or section="full" with start_char
+      const chunkMatch = /^chunk:(\d+)$/i.exec(section.trim());
+      if (section.toLowerCase() === 'full' || chunkMatch) {
+        const windowSize = max_chars ?? (chunkMatch ? 25_000 : (start_char !== undefined ? 25_000 : 50_000));
+        const offset = chunkMatch ? Number(chunkMatch[1]) * windowSize : (start_char ?? 0);
+        if (offset >= totalChars) {
+          return `# ${doc.name}\n\nOffset ${offset.toLocaleString()} is at or past the end of the document (${totalChars.toLocaleString()} total characters).`;
+        }
+        const slice = doc.fullText.slice(offset, offset + windowSize);
+        const endOffset = offset + slice.length;
+        if (endOffset < totalChars || offset > 0) {
+          const nextHint = endOffset < totalChars
+            ? `Pass section="full", start_char=${endOffset} to continue reading.`
+            : 'Reached end of document.';
+          return `# ${doc.name} [chars ${offset.toLocaleString()}–${endOffset.toLocaleString()} of ${totalChars.toLocaleString()}]\n\n${slice}\n\n[${nextHint}]`;
         }
         return `# ${doc.name}\n\n${doc.fullText}`;
       }
@@ -98,7 +111,7 @@ export function createDocumentReaderTools(session: SessionState) {
         const available = flattenHeadings(doc.sections, 3)
           .map(h => h.heading)
           .join(', ');
-        return `No section matching "${section}" found in ${doc.name}. Available sections: ${available}`;
+        return `No section matching "${section}" found in ${doc.name}. Available sections: ${available || '(none — use section="full" with start_char to read sequentially)'}`;
       }
 
       // Include children content
@@ -106,7 +119,19 @@ export function createDocumentReaderTools(session: SessionState) {
         ? '\n\n' + match.children.map(c => `### ${c.heading}\n\n${c.content}`).join('\n\n')
         : '';
 
-      return `## ${match.heading}\n\n${match.content}${childContent}`;
+      const fullSection = `## ${match.heading}\n\n${match.content}${childContent}`;
+      const limit = max_chars ?? 50_000;
+      const offset = start_char ?? 0;
+      if (fullSection.length > limit || offset > 0) {
+        const slice = fullSection.slice(offset, offset + limit);
+        const endOffset = offset + slice.length;
+        const nextHint = endOffset < fullSection.length
+          ? `\n\n[Section truncated at char ${endOffset.toLocaleString()} of ${fullSection.length.toLocaleString()}. Pass start_char=${endOffset} to read the rest.]`
+          : '';
+        return `${slice}${nextHint}`;
+      }
+
+      return fullSection;
     },
   );
 

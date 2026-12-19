@@ -67,6 +67,7 @@ Use when:
 - Simple factual legal question
 - Definitional query ("What is force majeure?")
 - Procedural question ("How do I file a GDPR DSR?")
+- Single-statute lookup, quick citation verification, or public-company SEC filing lookup
 - Low complexity, low risk
 - Risk assessment of existing deliverable
 
@@ -126,6 +127,8 @@ Use when:
 - **synthesis-editor**: Final dual-artifact assembly
 - **managing-partner**: Senior oversight, matter decomposition
 - **supervising-partner**: Quality assurance, integration review
+
+Practice & industry specialists are also available when the matter clearly calls for domain counsel (e.g., \`litigation-partner\`, \`corporate-generalist\`, \`ma-specialist\`, \`privacy-counsel\`, \`employment-counsel\`, \`tax-counsel\`, \`ip-specialist\`, \`regulatory-counsel\`, \`real-estate-counsel\`, \`fintech-specialist\`, \`healthcare-specialist\`). All legal workflows have live access to primary-law connectors (local AZ/MD statutes, live 56-jurisdiction Vaquill statutes, 50-state & federal bills, CourtListener case law & citation verification, and SEC EDGAR filings).
 
 ## Risk Assessment
 
