@@ -182,6 +182,45 @@ export function registerMatterVaultRoutes(fastify: FastifyInstance): void {
     return { task };
   });
 
+  // ── Export Matter Tasks as Outlook-compatible .ics ──────────────────
+  fastify.get('/api/matter-vault/:id/tasks/export.ics', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const matter = getMatterWorkspace(id);
+    const tasks = listMatterTasks({ matterId: id }).filter(t => !t.completed && t.due_date);
+    const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/[,;]/g, '\\$&');
+    const toIcsDate = (d: string) => d.replace(/[^0-9]/g, '').slice(0, 8);
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
+    const lines = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//Lavern//Matter Tasks//EN',
+      'CALSCALE:GREGORIAN',
+      'METHOD:PUBLISH',
+    ];
+    for (const t of tasks) {
+      const dt = toIcsDate(t.due_date!);
+      if (dt.length !== 8) continue;
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:${t.outlook_uid ?? `${t.id}@lavern.local`}`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${dt}`,
+        `SUMMARY:${esc(`${matter ? `[${matter.nickname}] ` : ''}${t.title}`)}`,
+        ...(t.notes ? [`DESCRIPTION:${esc(t.notes)}`] : []),
+        'BEGIN:VALARM',
+        'TRIGGER:-P1D',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${esc(t.title)}`,
+        'END:VALARM',
+        'END:VEVENT',
+      );
+    }
+    lines.push('END:VCALENDAR', '');
+    reply.header('Content-Type', 'text/calendar; charset=utf-8');
+    reply.header('Content-Disposition', `attachment; filename="lavern-tasks-${id}.ics"`);
+    return reply.send(lines.join('\r\n'));
+  });
+
   // ── Persistent Multi-Chat Threads ───────────────────────────────────
   fastify.get('/api/sessions/:id/chats', async (request) => {
     const { id } = request.params as { id: string };
