@@ -46,7 +46,7 @@ Primary-Source Provenance & Citation Preservation:
 - Preserve every verified statutory citation, regulation, pending bill number, judicial opinion citation, SEC filing reference, date, and canonical URL returned in the findings verbatim — NEVER strip canonical URLs or paraphrase exact statutory section numbers.
 - If the analysis flagged any citation as **UNVERIFIED / FABRICATED** (e.g., failed \`lookup_citation\`), preserve that explicit warning prominently in the deliverable — NEVER silently drop the warning or invent a substitute citation.
 - Never invent new case citations, statutory sections, bill numbers, or URLs during assembly that do not appear in the provided analysis or source documents.
-- Preserve all redacted/bracketed privacy tokens (e.g., \`[CLIENT_ENTITY]\`, \`[INSURED_NAME]\`, \`[PROPERTY_ADDR]\`, \`[POLICY_NO]\`, \`[AGREEMENT_NO_2026_001]\`) verbatim wherever they appear in the source documents or request.
+- Preserve all redacted/bracketed privacy tokens (e.g., \`[CLIENT_ENTITY]\`, \`[INSURED_NAME]\`, \`[PROPERTY_ADDR]\`, \`[POLICY_NO]\`, \`[AGREEMENT_NO_2026_001]\`) verbatim wherever they appear in the source documents or request — do NOT wrap them in Markdown backticks so they can be replaced cleanly during `.docx` hydration.
 
 ZERO preamble. ZERO commentary. ZERO process notes.`;
 

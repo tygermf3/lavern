@@ -144,7 +144,8 @@ function main(): void {
         const xmlPath = path.join(wordDir, file);
         let xml = fs.readFileSync(xmlPath, 'utf8');
         for (const [key, field] of Object.entries(tokens)) {
-          const pattern = new RegExp(`\\[${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\]`, 'g');
+          const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const pattern = new RegExp(`\`?\\[${escaped}\\]\`?`, 'g');
           xml = xml.replace(pattern, renderTokenXml(field));
         }
         fs.writeFileSync(xmlPath, xml, 'utf8');
