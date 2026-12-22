@@ -150,6 +150,7 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
   const [challengeHovered, setChallengeHovered] = useState(false);
   const [ralphHovered, setRalphHovered] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [copiedKind, setCopiedKind] = useState<'lavern' | 'trellis' | null>(null);
 
   const handleCopyTemplate = useCallback((kind: 'lavern' | 'trellis', text: string) => {
@@ -319,7 +320,51 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
           borderBottom: '1px solid rgba(20, 18, 14, 0.04)',
         }}
       >
-        <div className="flex items-center gap-3 sm:gap-5">
+        <div className="flex items-center gap-3 sm:gap-5 relative">
+          {/* All Tools launcher — surfaces every built-in Lavern route */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setToolsOpen(o => !o)}
+              className="cursor-pointer bg-transparent border border-border rounded-sm px-2.5 py-1 font-sans text-[11px] font-semibold tracking-[0.8px] uppercase text-text-muted hover:text-text hover:border-text transition-colors"
+              aria-expanded={toolsOpen}
+              aria-label="Open all Lavern tools"
+            >
+              All Tools ▾
+            </button>
+            {toolsOpen && (
+              <div
+                className="absolute left-0 top-full mt-2 w-60 bg-bg-card border border-border rounded-sm shadow-lg py-1.5 z-50"
+                onMouseLeave={() => setToolsOpen(false)}
+              >
+                {[
+                  { label: 'Guided Engagement Flow', hash: '#/intake' },
+                  { label: 'My Cases & History', hash: '#/my-cases' },
+                  { label: 'Archive', hash: '#/archive' },
+                  { label: 'Clawern (Folder Watcher)', hash: '#/claw' },
+                  { label: 'Ralph Loop', hash: '#/ralph' },
+                  { label: 'Dispatch', hash: '#/dispatch' },
+                  { label: 'The Lavern Challenge', hash: '#/challenge' },
+                  { label: 'Custom Agent Builder', hash: '#/agent-builder' },
+                  { label: 'Agent Docs (67 Prompts)', hash: '#/agent-docs' },
+                  { label: 'Partner Consult', hash: '#/partner' },
+                  { label: 'My Page & Settings', hash: '#/my-page' },
+                ].map(item => (
+                  <button
+                    key={item.hash}
+                    type="button"
+                    onClick={() => {
+                      setToolsOpen(false);
+                      window.location.hash = item.hash;
+                    }}
+                    className="w-full text-left px-3.5 py-1.5 text-[12px] font-sans text-text-secondary hover:bg-bg-panel hover:text-text bg-transparent border-none cursor-pointer"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           {/* The Archive — quiet serif, just typography */}
           <button
             onClick={() => { window.location.hash = '#/archive'; }}

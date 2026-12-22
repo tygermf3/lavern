@@ -35,6 +35,7 @@ import { registerSessionRoutes } from './routes/sessions.js';
 import { getWsConnectionCount } from './ws-handler.js';
 import { registerReplayRoutes } from './routes/replay.js';
 import { registerMatterRoutes } from './routes/matters.js';
+import { registerMatterVaultRoutes } from './routes/matter-vault.js';
 import { registerAgentRoutes } from './routes/agents.js';
 import { registerWorkflowRoutes } from './routes/workflows.js';
 import { registerBriefingRoutes } from './routes/briefing.js';
@@ -667,6 +668,8 @@ export async function startApiServer(port: number): Promise<void> {
   // unless both LAVERN_MANAGED_AGENTS_BRIDGE=1 and the shared secret are set).
   maybeRegisterRemoteBridge(fastify, sessionManager);
   registerTemplateRoutes(fastify);
+  // v23: Hierarchy Matter Vault — workspaces, persistent multi-chats, artifacts, tasks
+  registerMatterVaultRoutes(fastify);
 
   // ── Frontend Static Files ──────────────────────────────────────────
 
