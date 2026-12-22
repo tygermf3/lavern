@@ -358,6 +358,7 @@ export function App() {
     question: string,
     tier: YoloTier,
     parsedDocs: FrontendParsedDocument[],
+    meta?: { title?: string; parentSessionId?: string },
   ) => {
     // v26: Require auth before session creation
     if (!userRef.current) {
@@ -432,6 +433,8 @@ export function App() {
             requestText: questionText,
           },
           ...(hasDocuments ? { documents: parsedDocs } : {}),
+          ...(meta?.title?.trim() ? { title: meta.title.trim() } : {}),
+          ...(meta?.parentSessionId ? { parentSessionId: meta.parentSessionId } : {}),
           team: config.teamRoles,
           workflow: config.workflowId,
           options: {

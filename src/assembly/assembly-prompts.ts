@@ -36,6 +36,7 @@ Your FIRST character of output must be the FIRST character of the deliverable do
 If the deliverable is a Terms of Service, output ONLY the Terms of Service.
 If the deliverable is a research memo, output ONLY the research memo.
 If the deliverable is a review report, output ONLY the review report.
+If the request asks for a standalone deliverable to be sent or used on its own (e.g., an email, formal notice, demand letter, response letter, or clause/addendum), output ONLY that standalone, copy-paste-ready document — do NOT merge it into an analysis report, cover memo, or commentary wrapper so the user never has to cut it out manually.
 
 Markdown & PDF Table Hygiene:
 - NEVER write raw HTML tags such as \`<br>\` or \`<br/>\` inside Markdown table cells; separate multiple fields inside a table cell using semicolons or middots (\` · \`).

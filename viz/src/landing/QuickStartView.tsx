@@ -58,7 +58,12 @@ const WORKFLOW_TO_TIER: Record<string, EngagementTier> = {
 };
 
 interface QuickStartProps {
-  onQuickStart: (question: string, tier: YoloTier, parsedDocs: FrontendParsedDocument[]) => Promise<void>;
+  onQuickStart: (
+    question: string,
+    tier: YoloTier,
+    parsedDocs: FrontendParsedDocument[],
+    meta?: { title?: string; parentSessionId?: string },
+  ) => Promise<void>;
   onGuidedFlow: () => void;
   onChallenge?: () => void;
 }
@@ -117,6 +122,22 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
   const defaultTier: EngagementTier = WORKFLOW_TO_TIER[profile.defaultWorkflowId] ?? 'counsel';
 
   // Core state
+  const [continueFrom, setContinueFrom] = useState<{ id: string; title: string } | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('shem-continue-from');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { id?: string; title?: string };
+      return parsed.id ? { id: parsed.id, title: parsed.title || parsed.id } : null;
+    } catch { return null; }
+  });
+  const [matterTitle, setMatterTitle] = useState(() => {
+    try {
+      const raw = sessionStorage.getItem('shem-continue-from');
+      if (!raw) return '';
+      const parsed = JSON.parse(raw) as { id?: string; title?: string };
+      return parsed.title ? `${parsed.title} — Follow-up` : '';
+    } catch { return ''; }
+  });
   const [question, setQuestion] = useState('');
   const [tier, setTier] = useState<EngagementTier>(defaultTier);
   const userPickedTierRef = useRef(false);
@@ -236,7 +257,13 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
         }
       }
 
-      await onQuickStart(question.trim(), TIER_MAP[tier], docs);
+      await onQuickStart(question.trim(), TIER_MAP[tier], docs, {
+        title: matterTitle.trim() || undefined,
+        parentSessionId: continueFrom?.id,
+      });
+      if (continueFrom) {
+        sessionStorage.removeItem('shem-continue-from');
+      }
     } finally {
       // Reset ref if we're still on this page (successful submit navigates away).
       // This handles the case where onQuickStart catches errors internally
@@ -247,7 +274,7 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
       }
       setSubmitting(false);
     }
-  }, [submitting, parsing, question, documents.length, folderHasSelected, tier, parsedDocuments, hasFolder, cowork, onQuickStart]);
+  }, [submitting, parsing, question, documents.length, folderHasSelected, tier, parsedDocuments, hasFolder, cowork, onQuickStart, matterTitle, continueFrom]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -416,6 +443,36 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
         }}
       >
         {/* Textarea */}
+        {continueFrom && (
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-7 py-2.5 bg-bg-panel border-b border-border text-xs font-sans text-text-secondary">
+            <span>
+              <strong className="text-text font-semibold">Continuing matter:</strong> {continueFrom.title}
+              <span className="text-text-dim ml-1.5">— prior work & findings will be loaded automatically</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                sessionStorage.removeItem('shem-continue-from');
+                setContinueFrom(null);
+              }}
+              aria-label="Clear continued matter"
+              className="bg-transparent border-none text-text-muted hover:text-text cursor-pointer text-sm leading-none px-1"
+            >
+              ×
+            </button>
+          </div>
+        )}
+        <div className="px-4 sm:px-6 lg:px-7 pt-3 pb-0">
+          <input
+            type="text"
+            value={matterTitle}
+            onChange={e => setMatterTitle(e.target.value)}
+            maxLength={200}
+            aria-label="Matter name (optional)"
+            placeholder="Matter name (optional — e.g. Matter 1)"
+            className="w-full bg-transparent border-none border-b border-border/60 outline-none text-[13px] font-sans text-text placeholder:text-text-dim pb-1.5"
+          />
+        </div>
         <textarea
           ref={textareaRef}
           value={question}
@@ -423,7 +480,7 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
           onKeyDown={handleKeyDown}
           onFocus={() => setInputFocused(true)}
           onBlur={() => setInputFocused(false)}
-          placeholder="What brings you in today?"
+          placeholder={continueFrom ? 'Paste the reply or add new instructions for this round…' : 'What brings you in today?'}
           rows={4}
           className={cn(
             'w-full p-4 sm:p-6 lg:px-7 lg:pt-7 lg:pb-4',

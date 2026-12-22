@@ -67,6 +67,28 @@ export default function MyCasesView({ onConnectSession, onConnectReplay, onBack 
   const [error, setError] = useState<string | null>(null);
   const initialFetchDone = useRef(false);
 
+  const handleRename = useCallback(async (session: ArchivedSession) => {
+    const next = window.prompt('Rename matter / session:', session.title);
+    if (!next || !next.trim() || next.trim() === session.title) return;
+    try {
+      const res = await fetch(`/api/sessions/${session.id}/title`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title: next.trim() }),
+      });
+      if (!res.ok) throw new Error('Rename failed');
+      setArchivedSessions(prev => prev.map(s => (s.id === session.id ? { ...s, title: next.trim() } : s)));
+    } catch {
+      setError('Could not rename session. Please try again.');
+    }
+  }, []);
+
+  const handleContinue = useCallback((session: ArchivedSession) => {
+    sessionStorage.setItem('shem-continue-from', JSON.stringify({ id: session.id, title: session.title }));
+    window.location.hash = '#/quickstart';
+  }, []);
+
   const fetchData = useCallback(async (isInitial = false) => {
     try {
       // Only show loading spinner on the initial fetch to avoid UI flash on polls
@@ -262,14 +284,34 @@ export default function MyCasesView({ onConnectSession, onConnectReplay, onBack 
                   <span>{durationStr}</span>
                   <span>{dateStr}</span>
                 </div>
-                <button
-                  style={styles.replayButton}
-                  onClick={() => onConnectReplay(s.id)}
-                  onMouseEnter={e => { const b = e.currentTarget; b.style.backgroundColor = colors.text; b.style.color = '#fff'; }}
-                  onMouseLeave={e => { const b = e.currentTarget; b.style.backgroundColor = 'transparent'; b.style.color = colors.text; }}
-                >
-                  View Results {'\u2192'}
-                </button>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    style={styles.replayButton}
+                    onClick={() => onConnectReplay(s.id)}
+                    onMouseEnter={e => { const b = e.currentTarget; b.style.backgroundColor = colors.text; b.style.color = '#fff'; }}
+                    onMouseLeave={e => { const b = e.currentTarget; b.style.backgroundColor = 'transparent'; b.style.color = colors.text; }}
+                  >
+                    View Results {'\u2192'}
+                  </button>
+                  <button
+                    style={styles.replayButton}
+                    onClick={() => handleContinue(s)}
+                    title="Start a follow-up round building on this session's work"
+                    onMouseEnter={e => { const b = e.currentTarget; b.style.backgroundColor = colors.text; b.style.color = '#fff'; }}
+                    onMouseLeave={e => { const b = e.currentTarget; b.style.backgroundColor = 'transparent'; b.style.color = colors.text; }}
+                  >
+                    Continue {'\u2192'}
+                  </button>
+                  <button
+                    style={styles.replayButton}
+                    onClick={() => void handleRename(s)}
+                    title="Rename this matter / session"
+                    onMouseEnter={e => { const b = e.currentTarget; b.style.backgroundColor = colors.text; b.style.color = '#fff'; }}
+                    onMouseLeave={e => { const b = e.currentTarget; b.style.backgroundColor = 'transparent'; b.style.color = colors.text; }}
+                  >
+                    Rename
+                  </button>
+                </div>
               </div>
             );
           })}

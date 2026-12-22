@@ -388,6 +388,90 @@ function runMigrations(db: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_bh_user ON billable_hours(user_id);
     CREATE INDEX IF NOT EXISTS idx_bh_created ON billable_hours(created_at);
+
+    -- v23: Hierarchy Matter Vault — workspaces, persistent multi-chats,
+    --      persistent revisions, standalone artifacts, and deadline tasks.
+    CREATE TABLE IF NOT EXISTS matters_workspace (
+      id              TEXT PRIMARY KEY,
+      nickname        TEXT NOT NULL,
+      title           TEXT NOT NULL DEFAULT '',
+      root_path       TEXT NOT NULL DEFAULT '',
+      root_session_id TEXT,
+      status          TEXT NOT NULL DEFAULT 'active',
+      notes           TEXT NOT NULL DEFAULT '',
+      created_at      TEXT NOT NULL,
+      updated_at      TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_matters_workspace_status ON matters_workspace(status);
+    CREATE INDEX IF NOT EXISTS idx_matters_workspace_updated ON matters_workspace(updated_at);
+
+    CREATE TABLE IF NOT EXISTS session_chats (
+      id         TEXT PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      matter_id  TEXT REFERENCES matters_workspace(id) ON DELETE SET NULL,
+      title      TEXT NOT NULL DEFAULT 'New Chat',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_session_chats_session ON session_chats(session_id);
+    CREATE INDEX IF NOT EXISTS idx_session_chats_matter ON session_chats(matter_id);
+
+    CREATE TABLE IF NOT EXISTS session_chat_messages (
+      id              TEXT PRIMARY KEY,
+      chat_id         TEXT NOT NULL REFERENCES session_chats(id) ON DELETE CASCADE,
+      role            TEXT NOT NULL,
+      content         TEXT NOT NULL,
+      tool_calls_json TEXT NOT NULL DEFAULT '[]',
+      citations_json  TEXT NOT NULL DEFAULT '[]',
+      created_at      TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_session_chat_messages_chat ON session_chat_messages(chat_id);
+
+    CREATE TABLE IF NOT EXISTS session_revisions (
+      id           TEXT PRIMARY KEY,
+      session_id   TEXT NOT NULL,
+      version      INTEGER NOT NULL,
+      label        TEXT NOT NULL DEFAULT '',
+      document     TEXT NOT NULL,
+      instructions TEXT NOT NULL DEFAULT '',
+      cost_usd     REAL NOT NULL DEFAULT 0,
+      created_at   TEXT NOT NULL,
+      UNIQUE(session_id, version)
+    );
+    CREATE INDEX IF NOT EXISTS idx_session_revisions_session ON session_revisions(session_id);
+
+    CREATE TABLE IF NOT EXISTS matter_artifacts (
+      id           TEXT PRIMARY KEY,
+      matter_id    TEXT REFERENCES matters_workspace(id) ON DELETE CASCADE,
+      session_id   TEXT NOT NULL,
+      name         TEXT NOT NULL,
+      topic        TEXT NOT NULL DEFAULT '',
+      file_path    TEXT NOT NULL DEFAULT '',
+      folder_path  TEXT NOT NULL DEFAULT '',
+      status       TEXT NOT NULL DEFAULT 'draft',
+      verified     INTEGER NOT NULL DEFAULT 0,
+      summary_json TEXT NOT NULL DEFAULT '{}',
+      created_at   TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_matter_artifacts_matter ON matter_artifacts(matter_id);
+    CREATE INDEX IF NOT EXISTS idx_matter_artifacts_session ON matter_artifacts(session_id);
+
+    CREATE TABLE IF NOT EXISTS matter_tasks (
+      id            TEXT PRIMARY KEY,
+      matter_id     TEXT REFERENCES matters_workspace(id) ON DELETE CASCADE,
+      session_id    TEXT,
+      artifact_id   TEXT REFERENCES matter_artifacts(id) ON DELETE SET NULL,
+      title         TEXT NOT NULL,
+      due_date      TEXT,
+      received_date TEXT,
+      completed     INTEGER NOT NULL DEFAULT 0,
+      notes         TEXT NOT NULL DEFAULT '',
+      outlook_uid   TEXT,
+      created_at    TEXT NOT NULL,
+      updated_at    TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_matter_tasks_matter ON matter_tasks(matter_id);
+    CREATE INDEX IF NOT EXISTS idx_matter_tasks_due ON matter_tasks(due_date);
     CREATE INDEX IF NOT EXISTS idx_bh_reference ON billable_hours(reference_id);
     CREATE INDEX IF NOT EXISTS idx_billing_events_stripe ON billing_events(stripe_session_id);
 

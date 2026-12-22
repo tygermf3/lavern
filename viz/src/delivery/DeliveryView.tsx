@@ -145,6 +145,22 @@ export default function DeliveryView({ onContinue, onBack, onSkip }: Props) {
 
       {/* Footer */}
       <div style={styles.footer}>
+        {data && !isDemo && (
+          <button
+            onClick={() => {
+              sessionStorage.setItem('shem-continue-from', JSON.stringify({
+                id: data.sessionId,
+                title: data.documentTitle || matterInfo.matterTitle || data.sessionId,
+              }));
+              window.location.hash = '#/quickstart';
+            }}
+            style={styles.secondaryBtn}
+            onMouseEnter={e => { const b = e.currentTarget; b.style.backgroundColor = colors.text; b.style.color = '#fff'; b.style.transform = 'translateY(-2px)'; b.style.boxShadow = '0 4px 16px rgba(0,0,0,0.2)'; }}
+            onMouseLeave={e => { const b = e.currentTarget; b.style.backgroundColor = 'transparent'; b.style.color = colors.text; b.style.transform = ''; b.style.boxShadow = 'inset 0 1px 0 rgba(255,255,255,0.5)'; }}
+          >
+            Continue with New Reply {'\u2192'}
+          </button>
+        )}
         {isArchiveView ? (
           <>
             <button

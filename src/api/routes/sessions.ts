@@ -106,6 +106,9 @@ function lavernFilename(sessionId: string, suffix: string): string {
  * usable is available — caller leaves the early-archive default in place.
  */
 function deriveCreateTitle(body: CreateSessionBody, session: SessionState): string {
+  const explicitTitle = body.title?.trim();
+  if (explicitTitle) return explicitTitle;
+
   const matterTitle = session.matterRecord?.title?.trim();
   if (matterTitle) return matterTitle;
 
@@ -323,6 +326,53 @@ export function registerSessionRoutes(
       }
     }
 
+    // Continuation mode: hydrate prior session work as baseline context document
+    let parentTitleForPrompt = '';
+    if (body.parentSessionId) {
+      const parent = getSessionOrHydrate(sessionManager, body.parentSessionId);
+      if (!parent || !checkSessionOrHydrateOwnership(request, parent)) {
+        return reply.status(404).send({ error: `Parent session not found: ${body.parentSessionId}` });
+      }
+      const parentTitle = ((parent as { title?: string }).title || body.parentSessionId).trim();
+      parentTitleForPrompt = parentTitle;
+      const priorContextText = buildFullContext(parent as SessionState);
+      if (priorContextText.trim()) {
+        const safeName = parentTitle.replace(/[^a-zA-Z0-9 _-]/g, '').trim().slice(0, 80) || 'Prior Matter';
+        const priorDoc: ParsedDocument = {
+          id: `prior-${body.parentSessionId}`,
+          name: `PRIOR_MATTER_CONTEXT - ${safeName}.md`,
+          mimeType: 'text/markdown',
+          size: priorContextText.length,
+          pageCount: 1,
+          wordCount: priorContextText.split(/\s+/).filter(Boolean).length,
+          fullText: priorContextText,
+          sections: [
+            {
+              heading: `Prior Work Baseline (${parentTitle})`,
+              level: 1,
+              content: priorContextText,
+              startIndex: 0,
+              children: [],
+            },
+          ],
+          tables: [],
+          definedTerms: [],
+          parseMethod: 'plaintext',
+          parsedAt: new Date().toISOString(),
+        };
+        session.documents = [priorDoc, ...session.documents].slice(0, 20);
+        session.events.emitEvent({
+          type: 'tool_used',
+          tool: `matter_continuation: loaded prior work from "${parentTitle}" (${body.parentSessionId})`,
+          agent: 'system',
+          timestamp: new Date().toISOString(),
+        });
+      }
+      if (!body.title) {
+        body.title = `${parentTitle} — Follow-up`;
+      }
+    }
+
     // v13: Accept team roles from frontend staffing
     if (body.team && Array.isArray(body.team) && body.team.length > 0) {
       session.selectedTeam = body.team as string[];
@@ -350,6 +400,22 @@ export function registerSessionRoutes(
     if (body.request) {
       // v5 dispatch mode
       let legalRequest = body.request;
+
+      if (parentTitleForPrompt) {
+        const continuationHeader = [
+          `[CONTINUATION OF PRIOR MATTER: "${parentTitleForPrompt}"]`,
+          'The attached document starting with `PRIOR_MATTER_CONTEXT` contains the complete prior work product, findings, and debate resolutions from the earlier round.',
+          'Treat it as your established baseline: retain its conclusions and do NOT re-analyze it from scratch or invent unrelated agreements.',
+          'Focus your analysis, live statute/case-law verification, and deliverable on the NEW documents and instructions below, evaluated against that prior work.',
+          '',
+          '--- NEW ROUND INSTRUCTIONS ---',
+          '',
+        ].join('\n');
+        legalRequest = {
+          ...legalRequest,
+          requestText: continuationHeader + (legalRequest.requestText ?? ''),
+        };
+      }
 
       // v0.14.4 — Auto-brief: when the user submits a brief instruction with
       // attached documents (the classic "covering email + contract" case),
@@ -458,6 +524,34 @@ export function registerSessionRoutes(
         cancel: `/api/sessions/${session.id}`,
       },
     });
+  });
+
+  // ── PATCH /api/sessions/:id/title — Rename a live or archived session ──
+  fastify.patch('/api/sessions/:id/title', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as { title?: unknown } | undefined;
+    const newTitle = typeof body?.title === 'string' ? body.title.trim() : '';
+    if (!newTitle || newTitle.length > 200) {
+      return reply.status(400).send({ error: 'title is required (1–200 characters).' });
+    }
+
+    const session = getSessionOrHydrate(sessionManager, id);
+    if (!session || !checkSessionOrHydrateOwnership(request, session)) {
+      return reply.status(404).send({ error: `Session not found: ${id}` });
+    }
+
+    const live = sessionManager.getSession(id);
+    if (live) {
+      live.title = newTitle;
+    }
+    try {
+      updateArchiveTitle(id, newTitle);
+    } catch (err) {
+      logger.error('Failed to update archive title', { sessionId: id, error: err });
+      return reply.status(500).send({ error: 'Failed to rename session.' });
+    }
+
+    return reply.send({ success: true, id, title: newTitle });
   });
 
   // ── GET /api/sessions — List active sessions ───────────────────────
@@ -1283,8 +1377,8 @@ export function registerSessionRoutes(
     }
 
     // Validate input limits
-    if (body.message.length > 10_000) {
-      return reply.status(400).send({ error: 'message must be under 10,000 characters.' });
+    if (body.message.length > 50_000) {
+      return reply.status(400).send({ error: 'message must be under 50,000 characters.' });
     }
 
     // Validate and sanitize conversation history — only allow user/assistant roles

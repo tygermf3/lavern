@@ -130,6 +130,10 @@ export const CreateSessionSchema = z.object({
   }).passthrough()).max(50).optional(),
   // v13: Team roles from frontend staffing
   team: z.array(z.string().min(1).max(100)).max(30).optional(),
+  // Optional user-defined matter / session name (e.g., "Matter 1 — Acme NDA")
+  title: z.string().trim().min(1).max(200).optional(),
+  // Optional parent session ID to carry prior work forward as baseline context
+  parentSessionId: z.string().trim().min(1).max(200).optional(),
   // Shared
   options: SessionOptionsSchema,
 }).strict().refine(

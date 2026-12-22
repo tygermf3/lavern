@@ -153,7 +153,7 @@ export function ConversationTab({
   sessionId, messages, setMessages, input, setInput, streaming, setStreaming,
 }: Props) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   // Stable ref for messages to avoid recreating sendMessage on every streaming chunk
   const messagesRef = useRef(messages);
@@ -362,16 +362,20 @@ export function ConversationTab({
 
       {/* Input */}
       <div style={styles.inputRow}>
-        <input
+        <textarea
           ref={inputRef}
-          type="text"
+          rows={2}
           aria-label="Ask a question about the analysis"
-          placeholder={micActive && voiceListening ? 'Listening\u2026' : 'Ask a question about the analysis\u2026'}
+          placeholder={micActive && voiceListening ? 'Listening\u2026' : 'Ask a question about the analysis\u2026 (Shift+Enter for new line)'}
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           style={{
             ...styles.input,
+            resize: 'vertical',
+            minHeight: 44,
+            maxHeight: 240,
+            lineHeight: 1.5,
             borderColor: voiceListening ? 'rgba(180,60,40,0.4)' : undefined,
           }}
           disabled={streaming}
