@@ -168,6 +168,56 @@ export function ConversationTab({
   } = useVoiceInput();
   const [micActive, setMicActive] = useState(false);
   const sendTextRef = useRef<((text: string) => void) | null>(null);
+  const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+  // Load saved chat threads for this session on mount
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/sessions/${sessionId}/chats`, { credentials: 'include' })
+      .then(r => (r.ok ? r.json() : { chats: [] }))
+      .then((d: { chats?: { id: string; title: string }[] }) => {
+        if (cancelled) return;
+        const list = d.chats ?? [];
+        setChats(list);
+        if (list.length > 0 && !activeChatId) {
+          setActiveChatId(list[0].id);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [sessionId]);
+
+  const selectChat = useCallback(async (chatId: string) => {
+    setActiveChatId(chatId);
+    try {
+      const res = await fetch(`/api/chats/${chatId}/messages`, { credentials: 'include' });
+      if (!res.ok) return;
+      const d = await res.json() as { messages?: { role: string; content: string }[] };
+      const loaded: ConversationMessage[] = (d.messages ?? [])
+        .filter(m => m.role === 'user' || m.role === 'assistant')
+        .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+      setMessages(loaded);
+    } catch { /* non-fatal */ }
+  }, [setMessages]);
+
+  const handleNewChat = useCallback(async () => {
+    const title = window.prompt('Chat title (optional):', `Chat ${chats.length + 1}`)?.trim() || `Chat ${chats.length + 1}`;
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/chats`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title }),
+      });
+      if (!res.ok) return;
+      const d = await res.json() as { chat: { id: string; title: string } };
+      setChats(prev => [d.chat, ...prev]);
+      setActiveChatId(d.chat.id);
+      setMessages([]);
+      inputRef.current?.focus();
+    } catch { /* non-fatal */ }
+  }, [sessionId, chats.length, setMessages]);
 
   // Auto-scroll to bottom when messages change
   useEffect(() => {
@@ -198,11 +248,29 @@ export function ConversationTab({
     abortRef.current = controller;
 
     try {
+      let chatIdToUse = activeChatId;
+      if (!chatIdToUse) {
+        try {
+          const createRes = await fetch(`/api/sessions/${sessionId}/chats`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ title: text.slice(0, 60) || 'New Chat' }),
+          });
+          if (createRes.ok) {
+            const created = await createRes.json() as { chat: { id: string; title: string } };
+            chatIdToUse = created.chat.id;
+            setActiveChatId(created.chat.id);
+            setChats(prev => [created.chat, ...prev]);
+          }
+        } catch { /* proceed without persistence */ }
+      }
+
       const res = await fetch(`/api/sessions/${sessionId}/conversation`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ message: text, history }),
+        body: JSON.stringify({ message: text, history, ...(chatIdToUse ? { chatId: chatIdToUse } : {}) }),
         signal: controller.signal,
       });
 
@@ -264,7 +332,7 @@ export function ConversationTab({
       }
       abortRef.current = null;
     }
-  }, [input, streaming, sessionId, setMessages, setInput, setStreaming]);
+  }, [input, streaming, sessionId, activeChatId, setMessages, setInput, setStreaming]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -307,13 +375,60 @@ export function ConversationTab({
       {/* Header */}
       <div style={styles.header}>
         <div style={styles.headerDot} />
-        <div>
-          <div style={styles.headerTitle}>Ask the Team</div>
+        <div style={{ flex: 1 }}>
+          <div style={styles.headerTitle}>Chat</div>
           <div style={styles.headerSub}>
-            Questions about findings, alternative clauses, follow-up analyses
+            Persistent project chats — questions, what-ifs, strategy, and follow-up analysis
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => void handleNewChat()}
+          disabled={streaming}
+          style={{
+            padding: '6px 12px',
+            fontSize: 11,
+            fontWeight: 600,
+            fontFamily: fonts.sans,
+            letterSpacing: 0.4,
+            borderRadius: radii.sm,
+            border: `1px solid ${colors.border}`,
+            backgroundColor: 'transparent',
+            color: colors.text,
+            cursor: streaming ? 'not-allowed' : 'pointer',
+          }}
+        >
+          + New Chat
+        </button>
       </div>
+
+      {/* Saved thread pills */}
+      {chats.length > 0 && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: spacing.md }}>
+          {chats.map(c => {
+            const active = c.id === activeChatId;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => void selectChat(c.id)}
+                style={{
+                  padding: '4px 10px',
+                  fontSize: 11,
+                  fontFamily: fonts.sans,
+                  borderRadius: radii.sm,
+                  border: `1px solid ${active ? colors.text : colors.border}`,
+                  backgroundColor: active ? colors.text : 'transparent',
+                  color: active ? '#fff' : colors.textSecondary,
+                  cursor: 'pointer',
+                }}
+              >
+                {c.title}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Messages */}
       <div style={styles.messageArea} aria-live="polite" aria-label="Conversation messages">

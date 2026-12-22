@@ -38,6 +38,7 @@ import { DERIVATIVE_TYPES, DERIVATIVE_TYPE_LIST, buildFullContext } from '../der
 import { agentProfiles } from '../../agents/profiles.js';
 import { getOrchestratorForWorkflow } from '../../workflows/orchestrator-mapping.js';
 import { getSessionArchive, getAllSessionArchive, getArchivedSession, getArchivedSessionById, getUserById, logAuditEvent, holdBillableHours, debitBillableHours, updateArchiveUserId, updateArchiveTitle, updateArchivedSummary } from '../../db/database.js';
+import { addChatMessage } from '../../db/matter-vault.js';
 import { getPrecedents } from '../../orchestration/precedents.js';
 import { getLedger } from '../../orchestration/record-engagement-routing.js';
 import { recordPanelistOutcomes } from '../../orchestration/panels.js';
@@ -1369,6 +1370,7 @@ export function registerSessionRoutes(
 
     const body = request.body as {
       message?: string;
+      chatId?: string;
       history?: { role: 'user' | 'assistant'; content: string }[];
     } | undefined;
 
@@ -1444,11 +1446,21 @@ ${buildFullContext(session as SessionState)}`;
         maxRetries: 0,
       });
 
-      logger.info('Conversation answered', { sessionId: id, chars: answer.length });
+      logger.info('Conversation answered', { sessionId: id, chatId: body.chatId ?? null, chars: answer.length });
+
+      if (body.chatId) {
+        try {
+          addChatMessage({ chatId: body.chatId, role: 'user', content: body.message.trim() });
+          addChatMessage({ chatId: body.chatId, role: 'assistant', content: answer });
+        } catch (persistErr) {
+          logger.warn('Failed to persist chat messages', { chatId: body.chatId, error: persistErr });
+        }
+      }
 
       return reply.send({
         content: answer,
         stopReason: 'end_turn',
+        chatId: body.chatId ?? null,
       });
     } catch (err) {
       logger.error('Conversation failed', { sessionId: id, error: err instanceof Error ? err.message : String(err) });

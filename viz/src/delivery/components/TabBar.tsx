@@ -13,6 +13,7 @@ import { colors, fonts, spacing } from '../../staffing/styles/tokens.js';
 export type DeliveryTab = 'work' | 'review' | 'story' | 'scorecard' | 'hivemind' | 'dissent' | 'next-steps' | 'conversation';
 
 const TABS: { id: DeliveryTab; label: string }[] = [
+  { id: 'conversation', label: 'Chat' },
   { id: 'work', label: 'The Work' },
   { id: 'review', label: 'The Review' },
   { id: 'story', label: 'The Story' },
@@ -20,7 +21,6 @@ const TABS: { id: DeliveryTab; label: string }[] = [
   { id: 'hivemind', label: 'The Hivemind' },
   { id: 'dissent', label: 'The Dissent' },
   { id: 'next-steps', label: 'Next Steps' },
-  { id: 'conversation', label: 'Ask the Team' },
 ];
 
 interface Props {
