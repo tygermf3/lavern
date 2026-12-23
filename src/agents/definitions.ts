@@ -227,6 +227,7 @@ const statutoryLawTools = [
   'mcp__shem__get_bill_details',
   'mcp__shem__search_state_bills',
   'mcp__shem__search_offline_statutes',
+  'mcp__shem__search_hierarchy_law',
   'mcp__shem__search_vaquill_statutes',
 ];
 

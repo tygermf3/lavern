@@ -14,6 +14,7 @@ import { useRef, useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { colors, fonts, spacing, radii } from '../../staffing/styles/tokens.js';
 import { useVoiceInput } from '../../partner/hooks/useVoiceInput.js';
+import { MatterVaultPanel } from './MatterVaultPanel.js';
 
 // ── Minimal markdown renderer ──────────────────────────────────────────
 // Ask the Team responses include **bold**, *italic*, `code`, headings,
@@ -178,6 +179,8 @@ export function ConversationTab({
   const [ollamaModels, setOllamaModels] = useState<string[]>([]);
   const [selectedLocalModel, setSelectedLocalModel] = useState<string>('');
   const [sideChatOpen, setSideChatOpen] = useState(false);
+  const [vaultOpen, setVaultOpen] = useState(false);
+  const [memoryDocCount, setMemoryDocCount] = useState(0);
 
   // Refresh available local Ollama models whenever Local Only is enabled
   useEffect(() => {
@@ -206,23 +209,48 @@ export function ConversationTab({
   const sideMessagesRef = useRef(sideMessages);
   sideMessagesRef.current = sideMessages;
 
-  // Load saved chat threads for this session on mount (including archived count)
+  // Load saved chat threads whenever sessionId mounts or changes, resetting
+  // prior session state cleanly and loading the first active thread's messages.
   useEffect(() => {
     let cancelled = false;
+    setActiveChatId(null);
+    setMessages([]);
+    setSideMessages([]);
+    setEditingChatId(null);
+    setMemoryDocCount(0);
+
+    fetch(`/api/sessions/${sessionId}/memory/docs`, { credentials: 'include' })
+      .then(r => (r.ok ? r.json() : { stats: { docCount: 0 } }))
+      .then((d: { stats?: { docCount?: number } }) => {
+        if (!cancelled) setMemoryDocCount(d.stats?.docCount ?? 0);
+      })
+      .catch(() => {});
+
     fetch(`/api/sessions/${sessionId}/chats?includeArchived=1`, { credentials: 'include' })
       .then(r => (r.ok ? r.json() : { chats: [] }))
-      .then((d: { chats?: { id: string; title: string; archived?: number }[] }) => {
+      .then(async (d: { chats?: { id: string; title: string; archived?: number }[] }) => {
         if (cancelled) return;
         const list = d.chats ?? [];
         setChats(list);
         const firstActive = list.find(c => !c.archived) ?? list[0];
-        if (firstActive && !activeChatId) {
-          setActiveChatId(firstActive.id);
+        if (!firstActive) return;
+        setActiveChatId(firstActive.id);
+        try {
+          const msgRes = await fetch(`/api/chats/${firstActive.id}/messages`, { credentials: 'include' });
+          if (!msgRes.ok || cancelled) return;
+          const msgData = await msgRes.json() as { messages?: { role: string; content: string }[] };
+          if (cancelled) return;
+          const loaded: ConversationMessage[] = (msgData.messages ?? [])
+            .filter(m => m.role === 'user' || m.role === 'assistant')
+            .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+          setMessages(loaded);
+        } catch {
+          // Non-fatal
         }
       })
       .catch(() => {});
     return () => { cancelled = true; };
-  }, [sessionId]);
+  }, [sessionId, setMessages]);
 
   const handleToggleArchiveChat = useCallback(async (chatId: string, archive: boolean) => {
     const res = await fetch(`/api/chats/${chatId}`, {
@@ -642,6 +670,25 @@ export function ConversationTab({
           )}
           <button
             type="button"
+            onClick={() => setVaultOpen(prev => !prev)}
+            title="Manage Matter Vault folder (Records/Redacted/Drafts), sync 100+ PDF/DOCX/MD files into Working Memory FTS5, view MATTER_LEDGER.md, and export Outlook .ics deadlines"
+            style={{
+              padding: '6px 10px',
+              fontSize: 11,
+              fontWeight: 600,
+              fontFamily: fonts.sans,
+              letterSpacing: 0.3,
+              borderRadius: radii.sm,
+              border: `1px solid ${vaultOpen ? colors.accent : colors.border}`,
+              backgroundColor: vaultOpen ? 'rgba(0,0,0,0.05)' : 'transparent',
+              color: vaultOpen ? colors.text : colors.textSecondary,
+              cursor: 'pointer',
+            }}
+          >
+            Vault & Memory{memoryDocCount > 0 ? ` (${memoryDocCount})` : ''}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setSideChatOpen(prev => {
                 const next = !prev;
@@ -686,6 +733,15 @@ export function ConversationTab({
           </button>
         </div>
       </div>
+
+      {/* Matter Vault & 100+ Doc Working Memory drawer */}
+      {vaultOpen && (
+        <MatterVaultPanel
+          sessionId={sessionId}
+          onCountChange={setMemoryDocCount}
+          onClose={() => setVaultOpen(false)}
+        />
+      )}
 
       {/* Ephemeral Side-Chat (/btw) drawer */}
       {sideChatOpen && (

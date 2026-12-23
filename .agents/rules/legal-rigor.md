@@ -1,3 +1,8 @@
+---
+trigger: always_on
+description: Mandatory primary-source citation provenance, zero synthetic citations, untrusted data segregation, and offline privilege protection in Lavern.
+---
+
 # Legal Rigor & Authority Provenance Rules
 
 These rules apply across all agent interactions, prompt designs, and test workflows in Lavern:

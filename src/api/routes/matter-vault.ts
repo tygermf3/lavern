@@ -15,6 +15,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   createMatterWorkspace,
   getMatterWorkspace,
+  getMatterWorkspaceBySession,
   listMatterWorkspaces,
   updateMatterWorkspace,
   createSessionChat,
@@ -30,14 +31,64 @@ import {
   createMatterTask,
   updateMatterTask,
 } from '../../db/matter-vault.js';
+import { getArchivedSessionById, updateArchiveLineage } from '../../db/database.js';
 
 const MATTER_SUBFOLDERS = ['Records', 'Redacted', 'Drafts', 'PII'] as const;
+
+const BLOCKED_PATH_SEGMENTS = new Set([
+  'windows', 'system32', 'program files', 'program files (x86)', 'programdata',
+  'etc', 'proc', 'sys', 'var', '.ssh', '.gnupg', '.aws', '.git', 'pii',
+]);
+
+/**
+ * Validate that a user-supplied matter folder path is non-empty, free of null
+ * bytes, not a root drive (`C:\` or `/`), not inside OS/credential/PII folders,
+ * and within `LAVERN_MATTER_VAULT_ROOTS` (semicolon/comma-separated) when set.
+ */
+export function validateMatterFolderPath(rawPath: string): { ok: true; resolved: string } | { ok: false; error: string } {
+  const trimmed = rawPath.trim();
+  if (!trimmed || trimmed.includes('\0')) {
+    return { ok: false, error: 'Invalid folder path.' };
+  }
+  const resolved = path.resolve(trimmed);
+  const parsed = path.parse(resolved);
+  if (resolved === parsed.root) {
+    return { ok: false, error: 'Cannot use filesystem root as a matter folder.' };
+  }
+  const segments = resolved
+    .slice(parsed.root.length)
+    .split(/[\\/]+/)
+    .map(s => s.toLowerCase())
+    .filter(Boolean);
+  if (segments.some(seg => BLOCKED_PATH_SEGMENTS.has(seg))) {
+    return { ok: false, error: 'Folder path points to a restricted system, credential, or PII directory.' };
+  }
+
+  const allowRootsRaw = (process.env.LAVERN_MATTER_VAULT_ROOTS ?? '').trim();
+  if (allowRootsRaw) {
+    const allowedRoots = allowRootsRaw
+      .split(/[;,]/)
+      .map(s => s.trim())
+      .filter(Boolean)
+      .map(r => path.resolve(r));
+    const insideAllowed = allowedRoots.some(
+      root => resolved === root || resolved.toLowerCase().startsWith((root + path.sep).toLowerCase()),
+    );
+    if (!insideAllowed) {
+      return { ok: false, error: 'Folder path is outside configured LAVERN_MATTER_VAULT_ROOTS.' };
+    }
+  }
+
+  return { ok: true, resolved };
+}
 
 function ensureMatterFolders(rootPath: string): { created: string[]; error?: string } {
   const trimmed = rootPath.trim();
   if (!trimmed) return { created: [] };
+  const check = validateMatterFolderPath(trimmed);
+  if (!check.ok) return { created: [], error: check.error };
   try {
-    const resolved = path.resolve(trimmed);
+    const resolved = check.resolved;
     const created: string[] = [];
     for (const sub of MATTER_SUBFOLDERS) {
       const dir = path.join(resolved, sub);
@@ -77,6 +128,10 @@ export function registerMatterVaultRoutes(fastify: FastifyInstance): void {
     if (!nickname || nickname.length > 120) {
       return reply.status(400).send({ error: 'nickname is required (1–120 characters).' });
     }
+    if (body?.rootPath?.trim()) {
+      const check = validateMatterFolderPath(body.rootPath);
+      if (!check.ok) return reply.status(400).send({ error: check.error });
+    }
     const matter = createMatterWorkspace({
       nickname,
       title: body?.title,
@@ -84,8 +139,41 @@ export function registerMatterVaultRoutes(fastify: FastifyInstance): void {
       rootSessionId: body?.rootSessionId ?? null,
       notes: body?.notes,
     });
+    if (body?.rootSessionId) {
+      try {
+        updateArchiveLineage(body.rootSessionId, { matterWorkspaceId: matter.id });
+      } catch { /* non-fatal */ }
+    }
     const folders = body?.rootPath ? ensureMatterFolders(body.rootPath) : { created: [] };
     return reply.status(201).send({ matter, folders });
+  });
+
+  // Resolve + list Matter Workspaces for a given session
+  fastify.get('/api/sessions/:id/matter-vault', async (request) => {
+    const { id } = request.params as { id: string };
+    const archived = getArchivedSessionById(id);
+    const linkedId = archived?.matter_workspace_id ?? getMatterWorkspaceBySession(id)?.id ?? null;
+    const linked = linkedId ? (getMatterWorkspace(linkedId) ?? null) : null;
+    return { linked, matters: listMatterWorkspaces() };
+  });
+
+  // Link an existing Matter Workspace to a session
+  fastify.post('/api/sessions/:id/matter-vault/link', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const body = request.body as { matterId?: string | null } | undefined;
+    const matterId = body?.matterId?.trim() || null;
+    if (matterId) {
+      const existing = getMatterWorkspace(matterId);
+      if (!existing) return reply.status(404).send({ error: `Matter not found: ${matterId}` });
+      if (!existing.root_session_id) {
+        updateMatterWorkspace(matterId, { rootSessionId: id });
+      }
+      try {
+        updateArchiveLineage(id, { matterWorkspaceId: matterId });
+      } catch { /* non-fatal */ }
+      return { linked: getMatterWorkspace(matterId) ?? existing };
+    }
+    return { linked: null };
   });
 
   fastify.patch('/api/matter-vault/:id', async (request, reply) => {
@@ -98,6 +186,10 @@ export function registerMatterVaultRoutes(fastify: FastifyInstance): void {
       status?: string;
       notes?: string;
     } | undefined;
+    if (body?.rootPath?.trim()) {
+      const check = validateMatterFolderPath(body.rootPath);
+      if (!check.ok) return reply.status(400).send({ error: check.error });
+    }
     const updated = updateMatterWorkspace(id, body ?? {});
     if (!updated) return reply.status(404).send({ error: `Matter not found: ${id}` });
     const folders = body?.rootPath ? ensureMatterFolders(body.rootPath) : undefined;

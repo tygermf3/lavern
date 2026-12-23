@@ -2,28 +2,21 @@
 
 ## Current Status
 - Working on `main` at `C:\dev\local\lavern`.
-- Git SSH commit signing + push fixed globally via Windows OpenSSH (`core.sshCommand` + `gpg.ssh.program`).
-- **Completed & E2E Verified (Rounds 1, 2 & 3 PASS):**
-  - `v23` Hierarchy Matter Vault DB migration (`src/db/database.ts`, `src/db/matter-vault.ts`, `src/api/routes/matter-vault.ts`) — `matters_workspace`, `session_chats`, `session_chat_messages`, `session_revisions`, `matter_artifacts`, `matter_tasks`, auto-created `Records/` `Redacted/` `Drafts/` `PII/`, Outlook `.ics` export.
-  - Matter naming, continuation (`parentSessionId` + `PRIOR_MATTER_CONTEXT`), persistent multi-chat `Chat` tab (left-most in `TabBar.tsx`, `+ New Chat`, inline `✎` rename).
-  - **Ephemeral Side-Chat (`/btw`)** + per-response **`Move to Main Chat →`** (`POST /api/chats/:chatId/messages`).
-  - **`Local Only (Ollama)`** toggle + **live Ollama model dropdown** (`GET /api/ollama/models`, `localModel` in `POST /api/sessions/:id/conversation`). Local-only calls cap context to `20,000` chars & history to last `8` turns (`4,000` chars/turn) without touching cloud/main matter context.
-  - **Chat Archive / Restore / Delete**: idempotent `archived` column on `session_chats`, `PATCH /api/chats/:chatId` (`{ title?, archived? }`), `GET /api/sessions/:id/chats?includeArchived=1`, `Show archived (N)` toggle, `Delete` confirmed working.
-  - Hierarchy smoke test: Tier A `law` (`db_id: "law"`) live via `hierarchy_hybrid_search`.
-  - Backend & frontend `npx tsc --noEmit` both pass (exit code `0`).
+- **Completed & E2E Verified (Working Memory + Forensic Audit Waves 1, 2 & 3):**
+  - **100+ Doc Working Memory (`src/db/matter-memory.ts`, `src/api/routes/matter-memory.ts`):** Full `.pdf`/`.docx`/`.doc`/`.rtf`/`.html`/`.md`/`.txt`/`.csv`/`.json` ingestion via `parseDocument()`, `SMAC-L1` prompt-injection sanitization, `<source_document>` delimiters, configurable/unlimited caps (`LAVERN_MAX_INGEST_FILES`, `LAVERN_MAX_INGEST_BYTES`, `LAVERN_LEDGER_MAX_DOCS`), Redex `*-RD.md` `'redacted-bundle'` tagging, auto-indexing of uploaded session docs / deliverables / revisions / derivatives, and live `MATTER_LEDGER.md` sync.
+  - **Matter Vault & Working Memory UI (`viz/src/delivery/components/MatterVaultPanel.tsx`, `ConversationTab.tsx`):** `Vault & Memory (N)` drawer in `Chat` tab for creating/linking Matter folders (`Records/`, `Redacted/`, `Drafts/`, `PII/`), 1-click `Sync Folder (PDF/DOCX/MD)`, inline note indexing, BM25 + Hierarchy Law test search, `MATTER_LEDGER.md` viewer, and Deadlines + Outlook `.ics` export.
+  - **Wave 1 Privacy & Hydration Fixes:** Strict `http://localhost:11434/v1` Ollama routing (`Local Only` never leaks to OpenRouter; `:cloud` tags kept listed; cloud OpenRouter chats no longer capped at `20k` chars), Chat thread auto-load & session-switch reset, persistent SQLite `session_revisions` (revising archived sessions works!), honest archive statuses + startup recovery, ancestor deliverable fallback, 100% in-memory `JSZip` `scripts/pii-hydrate.ts` (`list`/`set`/`import`/`hydrate`/`verify` + split-run coalescing), and removed `20` duplicate `*- Copy.ts` / `made chg.ts` files.
+  - **Wave 3 Specialist Hub & Redex Bridge (`src/connectors/hierarchy-law.ts`, `src/mcp/tools/hierarchy-law.ts`):** Wired `search_hierarchy_law` (`C:\dev\hierarchy\data\work\index.db` + `db\law\law.db`, `$0`, `<10ms`, zero egress) into Step 1 of the Authority Waterfall and updated `C:\dev\local\redex-engine\HANDOFF.md`.
 
 ## Key Paths & Env Vars
-- Repo root: `C:\dev\local\lavern` (Node 24 at `C:\Users\Neuland_Mike\node24`, added to User `PATH`).
-- Matter Vault: `src/db/matter-vault.ts`, `src/api/routes/matter-vault.ts`, `scripts/pii-hydrate.ts`.
-- Chat & Ollama routes: `src/api/routes/sessions.ts`, `viz/src/delivery/components/ConversationTab.tsx`.
-- Offline primary-law DB: `C:\dev\data\open-us-law\open_us_law.sqlite`.
-- PII passphrase env var: `LAVERN_PII_KEY` (never commit/log).
+- Repo root: `C:\dev\local\lavern` (Node 24 at `C:\Users\Neuland_Mike\node24`).
+- Vault, Memory & Hierarchy: `src/db/matter-vault.ts`, `src/db/matter-memory.ts`, `src/connectors/hierarchy-law.ts`, `viz/src/delivery/components/MatterVaultPanel.tsx`, `scripts/pii-hydrate.ts`.
+- Env vars: `LAVERN_PII_KEY` (never log/commit), `HIERARCHY_WORK_DIR`, `LAVERN_MATTER_VAULT_ROOTS`, `LAVERN_MAX_INGEST_FILES`, `LAVERN_LEDGER_MAX_DOCS`, `LAVERN_HIERARCHY_PUBLISH_ENABLED` (default `false`).
 
 ## Key Decisions / Gotchas
-- Removed hard `409` gate requiring `session.assembledDocument` in `POST /api/sessions/:id/conversation` so archived/follow-up matters can still be chatted with.
-- `buildFullContext` intentionally never falls back to `final_output`; check `EDIted SMOKE Large — Follow-Up — Follow-Up` SQLite row if needed.
-- Never sync `PII/` to Hierarchy D1.
+- Keep `:cloud` / `-cloud` models listed in the Ollama model dropdown.
+- Never index, sync, or commit `PII/` (`**/PII/` and `tokens.enc` enforced in `.gitignore`).
 
 ## Next Steps
-1. Build **Living Matter Ledger** (`MATTER_LEDGER.md`) + **per-matter FTS5 / Hierarchy hybrid retrieval** so 100+ document matters never roll off or blow up context.
-2. Inspect `EDIted SMOKE Large — Follow-Up — Follow-Up` SQLite row to see why `assembled_document` / `topFindings` were empty during chat hydration.
+1. Restart backend (`:3000`) and frontend (`:5173`) dev servers to load the new Working Memory, `Vault & Memory` UI drawer, and Hierarchy `law` connector.
+2. Optionally seed `kb_documents` (`scripts/seed-knowledge-base.ts`) or custom firm playbooks if desired alongside Hierarchy Tier A `law.db`.

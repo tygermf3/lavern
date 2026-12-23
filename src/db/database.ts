@@ -564,6 +564,31 @@ function runMigrations(db: Database.Database): void {
     }
   } catch { /* non-fatal */ }
 
+  // v24 migration: Continuation & Matter Workspace lineage on session_archive +
+  // startup crash recovery for orphaned 'running'/'assembling' rows.
+  try {
+    db.exec(`ALTER TABLE session_archive ADD COLUMN parent_session_id TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    db.exec(`ALTER TABLE session_archive ADD COLUMN matter_workspace_id TEXT`);
+  } catch { /* column already exists */ }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_session_archive_parent ON session_archive(parent_session_id)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_session_archive_matter_ws ON session_archive(matter_workspace_id)`);
+
+  if (!config.isTest) {
+    try {
+      const recovered = db.prepare(`
+        UPDATE session_archive
+           SET status = 'interrupted',
+               completed_at = COALESCE(completed_at, ?)
+         WHERE status IN ('running', 'assembling')
+      `).run(new Date().toISOString());
+      if (recovered.changes > 0) {
+        logger.info('startup_recovered_orphaned_sessions', { count: recovered.changes });
+      }
+    } catch { /* non-fatal */ }
+  }
+
   // Local-mode bootstrap: ensure the synthetic 'local-user' row exists so that
   // session_archive / matters / etc. FK constraints don't fail in dev.
   // Auth middleware injects userId='local-user' unconditionally in local mode.
@@ -863,7 +888,9 @@ export interface ArchivedSession {
   created_at: string;
   completed_at: string | null;
   duration_ms: number;
-  completed_steps_count: number;
+  completed_steps_count?: number;
+  parent_session_id?: string | null;
+  matter_workspace_id?: string | null;
 }
 
 /**
@@ -932,16 +959,30 @@ export function updateArchiveTitle(sessionId: string, title: string): void {
   getDb().prepare(`UPDATE session_archive SET title = ? WHERE id = ?`).run(trimmed.slice(0, 120), sessionId);
 }
 
+export function updateArchiveLineage(
+  sessionId: string,
+  lineage: { parentSessionId?: string | null; matterWorkspaceId?: string | null },
+): void {
+  getDb().prepare(`
+    UPDATE session_archive
+       SET parent_session_id = COALESCE(?, parent_session_id),
+           matter_workspace_id = COALESCE(?, matter_workspace_id)
+     WHERE id = ?
+  `).run(lineage.parentSessionId ?? null, lineage.matterWorkspaceId ?? null, sessionId);
+}
+
 export function archiveSession(session: SessionState, userId: string | null): void {
   const db = getDb();
   const now = new Date().toISOString();
   const startedAt = session.genericWorkflow?.startedAt ?? session.workflow.startedAt;
   const durationMs = startedAt ? Date.now() - new Date(startedAt).getTime() : 0;
 
-  // Determine session status from halt state
+  // Determine session status honestly from halt state and terminal outcome
   const status = session.isHalted()
     ? (session.haltReason?.includes('timeout') ? 'failed' : 'halted')
-    : 'completed';
+    : (session.outcome && session.outcome !== 'completed')
+      ? session.outcome
+      : 'completed';
 
   const summaryJson = JSON.stringify({
     debate: {
@@ -955,8 +996,13 @@ export function archiveSession(session: SessionState, userId: string | null): vo
       agent: f.agentRole,
     })),
     resolutions: session.debate.resolutions.map(r => ({
+      debateTopic: r.debateTopic,
       topic: r.debateTopic,
       resolution: r.resolution,
+      winningPosition: r.winningPosition,
+      evidenceWeight: r.evidenceWeight,
+      escalationNeeded: r.escalationNeeded,
+      confidence: r.confidence,
     })),
     beforeScores: session.beforeScores,
     afterScores: session.afterScores,
@@ -979,6 +1025,8 @@ export function archiveSession(session: SessionState, userId: string | null): vo
     // Effective provider at archive time — post-archive human rulings need it
     // to residency-tag the precedents they create.
     provider: session.provider ?? config.provider,
+    parentSessionId: session.parentSessionId ?? null,
+    matterWorkspaceId: session.matterWorkspaceId ?? null,
   });
 
   // Wrap everything in a transaction so usage/debit/archive stay consistent
@@ -1012,8 +1060,9 @@ export function archiveSession(session: SessionState, userId: string | null): vo
       INSERT INTO session_archive
       (id, user_id, title, status, workflow_id, team_roles, findings_count,
        resolutions_count, cost_usd, budget_usd, final_output, assembled_document,
-       summary_json, created_at, completed_at, duration_ms, completed_steps_count)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       summary_json, created_at, completed_at, duration_ms, completed_steps_count,
+       parent_session_id, matter_workspace_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
         user_id = excluded.user_id,
         title = excluded.title,
@@ -1029,7 +1078,9 @@ export function archiveSession(session: SessionState, userId: string | null): vo
         summary_json = excluded.summary_json,
         completed_at = excluded.completed_at,
         duration_ms = excluded.duration_ms,
-        completed_steps_count = excluded.completed_steps_count
+        completed_steps_count = excluded.completed_steps_count,
+        parent_session_id = COALESCE(excluded.parent_session_id, session_archive.parent_session_id),
+        matter_workspace_id = COALESCE(excluded.matter_workspace_id, session_archive.matter_workspace_id)
     `).run(
       session.id,
       userId,
@@ -1048,8 +1099,32 @@ export function archiveSession(session: SessionState, userId: string | null): vo
       now,
       durationMs,
       completedStepsCount(session),
+      session.parentSessionId ?? null,
+      session.matterWorkspaceId ?? null,
     );
   })();
+
+  // Auto-index the assembled primary deliverable into per-matter Working Memory
+  // and sync MATTER_LEDGER.md when linked to a Matter Workspace.
+  if (session.assembledDocument?.trim()) {
+    try {
+      // Dynamic import avoids circular init order during early DB boot
+      void import('./matter-memory.js').then(({ indexMatterDocument, syncMatterLedgerFile }) => {
+        try {
+          indexMatterDocument({
+            sessionId: session.id,
+            matterId: session.matterWorkspaceId ?? null,
+            title: `${deriveSessionTitle(session)} — Deliverable.md`,
+            content: session.assembledDocument,
+            docType: 'deliverable',
+          });
+          if (session.matterWorkspaceId) {
+            syncMatterLedgerFile({ sessionId: session.id, matterId: session.matterWorkspaceId });
+          }
+        } catch { /* non-fatal */ }
+      }).catch(() => {});
+    } catch { /* non-fatal */ }
+  }
 }
 
 /**
@@ -1156,6 +1231,56 @@ export function getArchivedSessionById(sessionId: string): ArchivedSession | und
   return getDb().prepare(`
     SELECT * FROM session_archive WHERE id = ?
   `).get(sessionId) as ArchivedSession | undefined;
+}
+
+/**
+ * Walk `parent_session_id` (or fallback `— Follow-up` title lineage for pre-v24 rows)
+ * to locate the nearest ancestor session with a non-empty `assembled_document` or findings.
+ */
+export function findAncestorArchivedSessionWithContext(
+  sessionId: string,
+  userId?: string | null,
+): ArchivedSession | undefined {
+  const db = getDb();
+  const seen = new Set<string>([sessionId]);
+  let current = getArchivedSessionById(sessionId);
+  let hops = 0;
+
+  while (current && hops < 6) {
+    hops++;
+    let parent: ArchivedSession | undefined;
+    if (current.parent_session_id && !seen.has(current.parent_session_id)) {
+      const candidate = getArchivedSessionById(current.parent_session_id);
+      if (candidate && (!userId || !candidate.user_id || candidate.user_id === userId)) {
+        parent = candidate;
+      }
+    }
+    // Pre-v24 fallback: match trailing " — Follow-up" title suffix (tolerating user "EDITed " prefixes)
+    if (!parent && current.title && /\s+—\s+Follow-up$/i.test(current.title)) {
+      const stripped = current.title
+        .replace(/\s+—\s+Follow-up$/i, '')
+        .replace(/^edited\s+/i, '')
+        .trim();
+      if (stripped.length >= 3) {
+        parent = db.prepare(`
+          SELECT * FROM session_archive
+           WHERE id != ?
+             AND (? IS NULL OR user_id IS NULL OR user_id = ?)
+             AND (LOWER(title) = LOWER(?) OR LOWER(title) LIKE '%' || LOWER(?))
+             AND (LENGTH(COALESCE(assembled_document, '')) > 0 OR findings_count > 0)
+           ORDER BY created_at DESC
+           LIMIT 1
+        `).get(current.id, userId ?? null, userId ?? null, stripped, stripped) as ArchivedSession | undefined;
+      }
+    }
+    if (!parent || seen.has(parent.id)) break;
+    seen.add(parent.id);
+    if ((parent.assembled_document && parent.assembled_document.trim().length > 0) || parent.findings_count > 0) {
+      return parent;
+    }
+    current = parent;
+  }
+  return undefined;
 }
 
 /** Get all archived sessions (no user filter — for unauthenticated / demo mode). */

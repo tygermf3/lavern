@@ -309,7 +309,7 @@ describe('H5 — ownership guard on session mutations', () => {
 // ──────────────────────────────────────────────────────────────────────────
 
 describe('C2/H6/H8 — /revise hardening', () => {
-  it('C2: rejects hydrated archive sessions with 409 SESSION_ARCHIVED', async () => {
+  it('C2: persists revisions for hydrated archive sessions in SQLite session_revisions', async () => {
     const a = await makeUser('revise-c2@example.com');
     creditBillableHours(a.id, 100, 'credit', 'test-credit');
     // Create + archive + evict so the next hit goes through hydrate path.
@@ -318,15 +318,30 @@ describe('C2/H6/H8 — /revise hardening', () => {
     archiveSession(session, a.id);
     sessionManager.destroySession(sessionId);
 
+    mockChat.mockResolvedValue({
+      text: '# Revised Archived Memo\n\n' + 'Tightened archived prose. '.repeat(25),
+      cost: 0.35,
+      model: 'claude-opus-4-7',
+      provider: 'anthropic',
+    });
+
     const res = await app.inject({
       method: 'POST',
       url: `/api/sessions/${sessionId}/revise`,
       headers: { cookie: a.cookie, 'content-type': 'application/json' },
       payload: { instructions: 'Tighten the opening paragraph.' },
     });
-    expect(res.statusCode).toBe(409);
-    expect(res.json().code).toBe('SESSION_ARCHIVED');
-    expect(mockChat).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(200);
+    expect(res.json().version).toBe(2);
+
+    // Confirm v1 and v2 survive across separate hydrated GET requests
+    const listRes = await app.inject({
+      method: 'GET',
+      url: `/api/sessions/${sessionId}/revisions`,
+      headers: { cookie: a.cookie },
+    });
+    expect(listRes.statusCode).toBe(200);
+    expect(listRes.json().revisions.map((r: { version: number }) => r.version)).toEqual([1, 2]);
   });
 
   it('H8: returns 402 INSUFFICIENT_HOURS when the user has no balance', async () => {

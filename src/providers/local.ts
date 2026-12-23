@@ -35,11 +35,32 @@ const DEFAULT_LOCAL_PRICING = { input: 0, output: 0 };
 // ── Client Singleton ────────────────────────────────────────────────────
 
 let _client: OpenAI | null = null;
+let _ollamaClient: OpenAI | null = null;
 
 /** Resolve the OpenAI-compatible base URL without double-appending /v1. */
 export function resolveLocalOpenAIBaseUrl(rawUrl: string = config.local.baseUrl): string {
   const trimmed = rawUrl.replace(/\/+$/, '');
   return trimmed.endsWith('/v1') ? trimmed : `${trimmed}/v1`;
+}
+
+/**
+ * Resolve the strict local Ollama daemon base URL (never a remote cloud proxy
+ * like openrouter.ai), normalized with `/v1` for OpenAI-compatible chat calls.
+ */
+export function resolveStrictOllamaBaseUrl(): string {
+  const candidates = [config.claw.localModelUrl, config.local.baseUrl, 'http://127.0.0.1:11434'];
+  for (const raw of candidates) {
+    const trimmed = (raw || '').trim().replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+    if (!trimmed) continue;
+    if (/openrouter\.ai|api\.openai\.com|api\.anthropic\.com|api\.mistral\.ai/i.test(trimmed)) continue;
+    return `${trimmed}/v1`;
+  }
+  return 'http://127.0.0.1:11434/v1';
+}
+
+/** Resolve the bare HTTP origin for Ollama native endpoints (`/api/tags`). */
+export function resolveStrictOllamaOrigin(): string {
+  return resolveStrictOllamaBaseUrl().replace(/\/v1\/?$/, '');
 }
 
 /** True when configured against a remote OpenAI-compatible endpoint (e.g. OpenRouter) rather than local Ollama. */
@@ -48,6 +69,19 @@ export function isRemoteOpenAICompat(rawUrl: string = config.local.baseUrl): boo
   const trimmed = rawUrl.replace(/\/+$/, '');
   if (trimmed.endsWith('/v1')) return true;
   return !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(trimmed);
+}
+
+/**
+ * Dedicated client pinned strictly to the local Ollama daemon (zero cloud API key).
+ */
+export function getStrictOllamaClient(): OpenAI {
+  if (!_ollamaClient) {
+    _ollamaClient = new OpenAI({
+      apiKey: 'ollama',
+      baseURL: resolveStrictOllamaBaseUrl(),
+    });
+  }
+  return _ollamaClient;
 }
 
 /**
@@ -160,6 +194,8 @@ export interface LocalChatOptions {
   signal?: AbortSignal;
   /** When true, pin this call to `options.model` without rotating to `fallbackModels` (used by Dissent/Quorum seats). */
   disableFallback?: boolean;
+  /** When true, route strictly to the local Ollama daemon (`resolveStrictOllamaBaseUrl()`), never to remote OpenAI-compat endpoints like OpenRouter. */
+  forceLocalOllama?: boolean;
 }
 
 export interface LocalChatResult {
@@ -177,7 +213,8 @@ export interface LocalChatResult {
  * Returns assistant message + usage. Caller handles tool execution.
  */
 export async function localChat(options: LocalChatOptions): Promise<LocalChatResult> {
-  const client = getLocalClient();
+  const strictOllama = Boolean(options.forceLocalOllama);
+  const client = strictOllama ? getStrictOllamaClient() : getLocalClient();
 
   // begin mfn request typing compatibility block
   const requestBody:
@@ -201,13 +238,14 @@ export async function localChat(options: LocalChatOptions): Promise<LocalChatRes
   }
 
   const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504, 520, 522, 523, 524]);
-  const remoteCompat = isRemoteOpenAICompat();
-  const configuredFallbacks = remoteCompat && !options.disableFallback ? (config.local.fallbackModels ?? []) : [];
+  const remoteCompat = strictOllama ? false : isRemoteOpenAICompat();
+  const disableFallback = strictOllama || Boolean(options.disableFallback);
+  const configuredFallbacks = remoteCompat && !disableFallback ? (config.local.fallbackModels ?? []) : [];
   const modelChain = [
     options.model,
     ...configuredFallbacks.filter(m => m && m !== options.model),
   ];
-  const maxAttempts = options.disableFallback ? 2 : Math.max(4, modelChain.length + 1);
+  const maxAttempts = disableFallback ? (strictOllama ? 1 : 2) : Math.max(4, modelChain.length + 1);
   const firstTokenTimeoutMs = config.local.firstTokenTimeoutMs ?? 75_000;
   let response: OpenAI.Chat.Completions.ChatCompletion | undefined;
   let streamedResult: LocalChatResult | undefined;

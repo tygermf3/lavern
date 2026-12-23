@@ -12,6 +12,8 @@
 export const LEGAL_CONNECTOR_TOOLS = [
   // 1. Air-gapped local Open US Law SQLite FTS5 ($0, <10ms, zero egress — AZ, MD, etc.)
   'mcp__shem__search_offline_statutes',
+  // 1b. Local Specialist Hub Tier A SQLite FTS5 ($0, <10ms, zero egress — law, civic, economy)
+  'mcp__shem__search_hierarchy_law',
   // 2. Live Vaquill codified primary law API ($0.01/credit — 56 US jurisdictions)
   'mcp__shem__search_vaquill_statutes',
   // 3. 50-state pending & recent legislation (OpenStates)
@@ -30,7 +32,7 @@ export const LEGAL_CONNECTOR_TOOLS = [
 export const AUTHORITY_WATERFALL_PROMPT = `
 ## Primary-Source Authority Waterfall (Mandatory Order)
 Do NOT rely on memory alone for governing law, statutory duties, or precedents. Pull primary sources in this 6-step order:
-1. **Local Memory ($0):** Call \`query_precedents\` and \`search_knowledge_base\` first.
+1. **Local Memory & Specialist Hub ($0, zero egress):** Call \`query_precedents\`, \`search_knowledge_base\`, and \`search_hierarchy_law\` first.
 2. **Offline Statutes FIRST ($0, <10ms):** For locally indexed states (**AZ** \`A.R.S.\`, **MD** \`Md. Code\`/\`COMAR\`, constitutions, AG opinions), call \`search_offline_statutes\` BEFORE live APIs.
 3. **Live Vaquill Escalation (\`search_vaquill_statutes\`):** Use when (a) jurisdiction is not locally indexed (e.g., DE, CA, NY, Federal U.S.C./C.F.R.), (b) offline search returned 0 hits or court rules are needed, or (c) confirming current text on a dispositive statute.
 4. **Pending/Recent Legislation ($0, live):** Check \`search_state_bills\` (state) or \`search_federal_bills\` / \`get_bill_details\` (federal) whenever amendments could affect enforceability.

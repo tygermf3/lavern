@@ -67,6 +67,9 @@ export function DeliveryHeader({ matterNumber, matterTitle, matterType, jurisdic
               />
             ) : (
               <>
+                {matterNumber && matterNumber !== displayName && (
+                  <span>{matterNumber} {'\u00B7'} </span>
+                )}
                 <span>{displayName}</span>
                 {onRename && (
                   <button

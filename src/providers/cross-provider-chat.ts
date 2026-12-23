@@ -27,7 +27,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from '../config.js';
 import { ensureApiKey } from '../utils/ensure-api-key.js';
-import { localChat, checkLocalReady } from './local.js';
+import { localChat, checkLocalReady, resolveStrictOllamaOrigin } from './local.js';
 import { mistralChat } from './mistral.js';
 import { PRICING as ANTHROPIC_PRICING } from '../utils/stream-messages.js';
 import { LOCAL_PRICING } from './local.js';
@@ -130,6 +130,10 @@ export interface CrossProviderChatOptions {
    * serve the call, it throws.
    */
   provider?: LLMProviderId;
+  /** Optional explicit model override (e.g., user-selected Ollama model in Chat). */
+  model?: string;
+  /** When true, route strictly to the local Ollama daemon (`127.0.0.1:11434`), bypassing remote OpenAI-compat endpoints like OpenRouter. */
+  forceLocalOllama?: boolean;
 }
 
 export interface CrossProviderChatResult {
@@ -176,8 +180,28 @@ export async function checkProviderReady(provider: LLMProviderId = config.provid
 export async function crossProviderChat(
   opts: CrossProviderChatOptions,
 ): Promise<CrossProviderChatResult> {
-  const provider: LLMProviderId = opts.provider ?? config.provider;
-  const model = modelFor(opts.tier, provider);
+  const forceLocalOllama = Boolean(opts.forceLocalOllama);
+  const provider: LLMProviderId = forceLocalOllama ? 'local' : (opts.provider ?? config.provider);
+  let model = opts.model?.trim() || modelFor(opts.tier, provider);
+  if (forceLocalOllama && !opts.model?.trim()) {
+    // Never send an OpenRouter `:free` model slug to the local Ollama daemon
+    const clawLocal = config.claw.localModel?.trim();
+    if (clawLocal) {
+      model = clawLocal;
+    } else {
+      try {
+        const res = await fetch(`${resolveStrictOllamaOrigin()}/api/tags`, { signal: AbortSignal.timeout(3000) });
+        if (res.ok) {
+          const data = await res.json() as { models?: { name?: string }[] };
+          const names = (data.models ?? []).map(m => m.name).filter((n): n is string => Boolean(n));
+          const preferred = names.find(n => !n.includes(':cloud') && !n.includes('-cloud')) ?? names[0];
+          if (preferred) model = preferred;
+        }
+      } catch {
+        // Fall through so localChat reports Ollama daemon unreachable cleanly
+      }
+    }
+  }
   const temperature = opts.temperature ?? 0.2;
 
   // Either `user` or `messages` must be provided — but not both.
@@ -200,11 +224,12 @@ export async function crossProviderChat(
       ],
       temperature,
       maxTokens: opts.maxTokens,
+      forceLocalOllama,
 //      timeoutMs: opts.timeoutMs ?? 240_000,
       timeoutMs: opts.timeoutMs ?? 3_600_000,
     });
     const text = (res.message.content ?? '').toString();
-    return { text, cost: res.cost, model, provider: 'local' };
+    return { text, cost: res.cost, model: res.model || model, provider: 'local' };
   }
 
   // ── MISTRAL ──

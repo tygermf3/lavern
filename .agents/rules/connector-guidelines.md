@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: Architecture, timeout, read-only, secret hygiene, and typed error-handling rules when authoring or modifying Lavern connectors in src/connectors/ or src/mcp/tools/.
+---
+
 # Lavern Connector Architecture & Security Guidelines
 
 When writing, refactoring, or integrating connectors in `src/connectors/`:

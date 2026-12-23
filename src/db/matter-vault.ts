@@ -118,6 +118,21 @@ export function getMatterWorkspace(id: string): MatterWorkspaceRow | undefined {
   return getDb().prepare(`SELECT * FROM matters_workspace WHERE id = ?`).get(id) as MatterWorkspaceRow | undefined;
 }
 
+export function getMatterWorkspaceBySession(sessionId: string): MatterWorkspaceRow | undefined {
+  const db = getDb();
+  const byRoot = db.prepare(`SELECT * FROM matters_workspace WHERE root_session_id = ? ORDER BY updated_at DESC LIMIT 1`).get(sessionId) as MatterWorkspaceRow | undefined;
+  if (byRoot) return byRoot;
+  const byChat = db.prepare(`
+    SELECT mw.*
+      FROM session_chats sc
+      JOIN matters_workspace mw ON mw.id = sc.matter_id
+     WHERE sc.session_id = ? AND sc.matter_id IS NOT NULL
+     ORDER BY sc.updated_at DESC
+     LIMIT 1
+  `).get(sessionId) as MatterWorkspaceRow | undefined;
+  return byChat;
+}
+
 export function listMatterWorkspaces(): MatterWorkspaceRow[] {
   return getDb().prepare(`SELECT * FROM matters_workspace ORDER BY updated_at DESC`).all() as MatterWorkspaceRow[];
 }
@@ -252,8 +267,13 @@ export function saveSessionRevision(input: {
   const id = makeId('rev');
   const now = nowIso();
   getDb().prepare(`
-    INSERT OR REPLACE INTO session_revisions (id, session_id, version, label, document, instructions, cost_usd, created_at)
+    INSERT INTO session_revisions (id, session_id, version, label, document, instructions, cost_usd, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(session_id, version) DO UPDATE SET
+      label = excluded.label,
+      document = excluded.document,
+      instructions = excluded.instructions,
+      cost_usd = excluded.cost_usd
   `).run(id, input.sessionId, input.version, (input.label ?? '').trim(), input.document, input.instructions ?? '', input.costUsd ?? 0, now);
   return getDb().prepare(`SELECT * FROM session_revisions WHERE session_id = ? AND version = ?`).get(input.sessionId, input.version) as SessionRevisionRow;
 }

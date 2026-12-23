@@ -603,6 +603,7 @@ findingShapes:
     if (session.isHalted()) {
       logger.info('Session halted during LLM call — stopping cleanly');
     } else {
+      session.outcome = 'failed';
       const sessionError = handleSessionError(session, error);
       logger.error('Workflow error', { workflow: template.id, step: sessionError.step, error: sessionError.cause });
 
@@ -612,6 +613,7 @@ findingShapes:
         totalCost,
         duration: 0,
         timestamp: eventTimestamp(),
+        outcome: 'failed',
       });
       throw error;
     }

@@ -34,11 +34,13 @@ import {
   type DerivativeBody,
 } from '../middleware/validation.js';
 import { crossProviderChat } from '../../providers/cross-provider-chat.js';
+import { isRemoteOpenAICompat, resolveStrictOllamaOrigin } from '../../providers/local.js';
 import { DERIVATIVE_TYPES, DERIVATIVE_TYPE_LIST, buildFullContext } from '../derivatives/derivative-types.js';
 import { agentProfiles } from '../../agents/profiles.js';
 import { getOrchestratorForWorkflow } from '../../workflows/orchestrator-mapping.js';
-import { getSessionArchive, getAllSessionArchive, getArchivedSession, getArchivedSessionById, getUserById, logAuditEvent, holdBillableHours, debitBillableHours, updateArchiveUserId, updateArchiveTitle, updateArchivedSummary } from '../../db/database.js';
-import { addChatMessage } from '../../db/matter-vault.js';
+import { getSessionArchive, getAllSessionArchive, getArchivedSession, getArchivedSessionById, findAncestorArchivedSessionWithContext, getUserById, logAuditEvent, holdBillableHours, debitBillableHours, updateArchiveUserId, updateArchiveTitle, updateArchiveLineage, updateArchivedSummary } from '../../db/database.js';
+import { addChatMessage, getMatterWorkspaceBySession, saveSessionRevision, listSessionRevisions, createMatterArtifact } from '../../db/matter-vault.js';
+import { buildConversationMemoryBlock, indexMatterDocument, indexParsedSessionDocuments, syncMatterLedgerFile } from '../../db/matter-memory.js';
 import { getPrecedents } from '../../orchestration/precedents.js';
 import { getLedger } from '../../orchestration/record-engagement-routing.js';
 import { recordPanelistOutcomes } from '../../orchestration/panels.js';
@@ -334,6 +336,20 @@ export function registerSessionRoutes(
       if (!parent || !checkSessionOrHydrateOwnership(request, parent)) {
         return reply.status(404).send({ error: `Parent session not found: ${body.parentSessionId}` });
       }
+      session.parentSessionId = body.parentSessionId;
+      const inheritedMatterWsId =
+        (parent as { matterWorkspaceId?: string | null }).matterWorkspaceId
+        ?? getMatterWorkspaceBySession(body.parentSessionId)?.id
+        ?? null;
+      if (inheritedMatterWsId) {
+        session.matterWorkspaceId = inheritedMatterWsId;
+      }
+      try {
+        updateArchiveLineage(session.id, {
+          parentSessionId: body.parentSessionId,
+          matterWorkspaceId: session.matterWorkspaceId ?? null,
+        });
+      } catch { /* non-fatal */ }
       const parentTitle = ((parent as { title?: string }).title || body.parentSessionId).trim();
       parentTitleForPrompt = parentTitle;
       const priorContextText = buildFullContext(parent as SessionState);
@@ -396,6 +412,19 @@ export function registerSessionRoutes(
       }
     } catch (err) {
       logger.warn('Failed to set session title', { sessionId: session.id, error: err });
+    }
+
+    // Auto-index uploaded session documents into Working Memory FTS5
+    if (session.documents.length > 0) {
+      try {
+        indexParsedSessionDocuments({
+          sessionId: session.id,
+          matterId: session.matterWorkspaceId ?? null,
+          documents: session.documents,
+        });
+      } catch (err) {
+        logger.warn('Failed to auto-index session documents into working memory', { sessionId: session.id, error: err });
+      }
     }
 
     if (body.request) {
@@ -1296,6 +1325,33 @@ export function registerSessionRoutes(
         });
       }
 
+      // Auto-register derivative in Working Memory & Matter Artifacts (non-fatal)
+      try {
+        const matterWsId =
+          (session as { matterWorkspaceId?: string | null }).matterWorkspaceId
+          ?? getMatterWorkspaceBySession(id)?.id
+          ?? null;
+        indexMatterDocument({
+          sessionId: id,
+          matterId: matterWsId,
+          title: `${derivativeType.title} (${body.type}).md`,
+          content: generatedContent,
+          docType: 'derivative',
+        });
+        if (matterWsId) {
+          createMatterArtifact({
+            matterId: matterWsId,
+            sessionId: id,
+            name: derivativeType.title,
+            topic: body.type,
+            status: 'completed',
+            verified: false,
+            summary: { chars: generatedContent.length, format: body.format ?? 'md' },
+          });
+          syncMatterLedgerFile({ sessionId: id, matterId: matterWsId });
+        }
+      } catch { /* non-fatal */ }
+
       const format = body.format ?? 'md';
       const style = body.style as DocumentStyle | undefined;
       const derivBranding = extractSoulBranding(session.soul);
@@ -1350,8 +1406,8 @@ export function registerSessionRoutes(
   // ── GET /api/ollama/models — List locally pulled Ollama models ──────
 
   fastify.get('/api/ollama/models', async (_request, reply) => {
-    const rawBase = (config.claw.localModelUrl || config.local.baseUrl || 'http://127.0.0.1:11434').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
-    const defaultModel = config.claw.localModel || config.local.defaultModel || '';
+    const rawBase = resolveStrictOllamaOrigin();
+    const defaultModel = config.claw.localModel || (!isRemoteOpenAICompat() ? config.local.defaultModel : '') || '';
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 3000);
@@ -1407,8 +1463,12 @@ export function registerSessionRoutes(
 
     // Validate and sanitize conversation history — only allow user/assistant roles
     // to prevent prompt injection via 'system' or other role values.
-    const effectiveProvider = body.localOnly ? 'local' : executionContextFor(session).provider;
-    const isLocalCall = effectiveProvider === 'local';
+    const forceLocalOllama = Boolean(body.localOnly);
+    const effectiveProvider = forceLocalOllama ? 'local' : executionContextFor(session).provider;
+    // IMPORTANT: `provider === 'local'` is also used for remote OpenAI-compatible
+    // endpoints like OpenRouter (`LAVERN_LOCAL_URL=https://openrouter.ai/api/v1`).
+    // Only apply local Ollama context/history caps when actually talking to local Ollama!
+    const isLocalCall = forceLocalOllama || (effectiveProvider === 'local' && !isRemoteOpenAICompat());
 
     const rawHistory = Array.isArray(body.history)
       ? body.history.slice(isLocalCall ? -8 : -40)
@@ -1439,12 +1499,39 @@ export function registerSessionRoutes(
       ? `You are ${profile.displayName} — ${profile.tagline}\n\n${profile.personality.workStyle}\n`
       : 'You are the senior partner who led this analysis.\n';
 
-    const fullContext = buildFullContext(session as SessionState);
+    let fullContext = buildFullContext(session as SessionState);
+    // If this follow-up session failed or hasn't assembled its own deliverable yet,
+    // inherit the nearest ancestor session's baseline deliverable & findings so Chat
+    // never goes blind on multi-round continuations.
+    let ancestorSessionIdForMemory: string | null = null;
+    if (!session.assembledDocument?.trim() && session.debate.findings.length === 0) {
+      const ancestorRow = findAncestorArchivedSessionWithContext(id, session.userId ?? null);
+      if (ancestorRow) {
+        ancestorSessionIdForMemory = ancestorRow.id;
+        const hydratedAncestor = hydrateSessionFromArchive(ancestorRow);
+        fullContext = `[Note: Current follow-up session "${(session as { title?: string }).title ?? id}" has no separate assembled deliverable; inherited baseline context from prior round "${ancestorRow.title}" (${ancestorRow.id}).]\n\n${buildFullContext(hydratedAncestor as unknown as SessionState)}`;
+      }
+    }
     const LOCAL_CONTEXT_CHAR_LIMIT = 20_000;
     const matterContext =
       isLocalCall && fullContext.length > LOCAL_CONTEXT_CHAR_LIMIT
         ? `${fullContext.slice(0, LOCAL_CONTEXT_CHAR_LIMIT)}\n\n[Note: Remaining matter context (${(fullContext.length - LOCAL_CONTEXT_CHAR_LIMIT).toLocaleString()} chars) was omitted to stay within the local Ollama context window. If asked about details not shown above, say they were omitted in local mode.]`
         : fullContext;
+
+    const resolvedMatterId =
+      (session as { matterWorkspaceId?: string | null }).matterWorkspaceId
+      ?? getMatterWorkspaceBySession(id)?.id
+      ?? (ancestorSessionIdForMemory ? getMatterWorkspaceBySession(ancestorSessionIdForMemory)?.id : undefined)
+      ?? null;
+    const workingMemory = buildConversationMemoryBlock({
+      sessionId: ancestorSessionIdForMemory ?? id,
+      additionalSessionId: ancestorSessionIdForMemory ? id : undefined,
+      matterId: resolvedMatterId,
+      query: body.message.trim(),
+      maxHits: isLocalCall ? 3 : 8,
+      maxChars: isLocalCall ? 4_000 : 12_000,
+    });
+    const memorySection = workingMemory.block ? `\n\n${workingMemory.block}` : '';
 
     // Build system prompt with session context (trimmed only for local Ollama calls)
     const systemPrompt = `${personaBlock}
@@ -1460,7 +1547,7 @@ Answer the user's questions thoroughly, referencing specific findings, resolutio
 
 Be direct, specific, and cite evidence from the analysis. If the user asks about something not covered in the analysis, say so clearly.
 
-${matterContext}`;
+${matterContext}${memorySection}`;
 
     // Build prompt from conversation history + new message
     const historyBlock = history
@@ -1472,14 +1559,15 @@ ${matterContext}`;
       : body.message.trim();
 
     try {
-      // Provider-aware single-turn call (local Ollama or session provider).
+      // Provider-aware single-turn call (strict local Ollama when localOnly=true, else session provider).
       const chosenLocalModel = isLocalCall && body.localModel?.trim() ? body.localModel.trim() : undefined;
-      const { text: answer } = await crossProviderChat({
+      const { text: answer, model: usedModel } = await crossProviderChat({
         system: systemPrompt,
         user: prompt,
         tier: 'opus',
         provider: effectiveProvider,
-        ...(chosenLocalModel ? { model: chosenLocalModel } : {}),
+        model: chosenLocalModel,
+        forceLocalOllama,
         maxTokens: 4096,
         // Q&A over already-analysed context: thinking off (faster, cheaper);
         // one attempt with a real deadline — a timeout is never retried here.
@@ -1492,8 +1580,9 @@ ${matterContext}`;
         sessionId: id,
         chatId: body.chatId ?? null,
         ephemeral: Boolean(body.ephemeral),
-        localOnly: Boolean(body.localOnly),
+        localOnly: forceLocalOllama,
         localModel: chosenLocalModel ?? null,
+        resolvedModel: usedModel,
         provider: effectiveProvider,
         chars: answer.length,
       });
@@ -1521,6 +1610,56 @@ ${matterContext}`;
     }
   });
 
+  /**
+   * Load revisions for a session from SQLite (`session_revisions`) merged with
+   * any in-memory revisions, seeding v1 from `assembledDocument` on first read.
+   */
+  function loadMergedSessionRevisions(sessionId: string, sessionRecord: SessionState): SessionState['revisions'] {
+    const byVersion = new Map<number, SessionState['revisions'][number]>();
+    try {
+      for (const row of listSessionRevisions(sessionId)) {
+        byVersion.set(row.version, {
+          version: row.version,
+          document: row.document,
+          instructions: row.instructions,
+          createdAt: row.created_at,
+          costUsd: row.cost_usd,
+        });
+      }
+    } catch { /* DB optional in mocked tests */ }
+
+    for (const mem of sessionRecord.revisions ?? []) {
+      if (!byVersion.has(mem.version)) {
+        byVersion.set(mem.version, mem);
+      }
+    }
+
+    if (byVersion.size === 0 && sessionRecord.assembledDocument) {
+      const v1 = {
+        version: 1,
+        document: sessionRecord.assembledDocument,
+        instructions: '',
+        createdAt: new Date().toISOString(),
+        costUsd: 0,
+      };
+      byVersion.set(1, v1);
+      try {
+        saveSessionRevision({
+          sessionId,
+          version: 1,
+          label: 'v1 (Original)',
+          document: v1.document,
+          instructions: '',
+          costUsd: 0,
+        });
+      } catch { /* non-fatal */ }
+    }
+
+    const merged = Array.from(byVersion.values()).sort((a, b) => a.version - b.version);
+    (sessionRecord as unknown as { revisions: SessionState['revisions'] }).revisions = merged;
+    return merged;
+  }
+
   // ── GET /api/sessions/:id/revisions — list revision history ──────────
   // Returns v1..vN. v1 is always the original delivery; vN is the latest.
   fastify.get('/api/sessions/:id/revisions', async (request, reply) => {
@@ -1532,25 +1671,8 @@ ${matterContext}`;
       return reply.status(404).send({ error: `Session not found: ${id}` });
     }
 
-    // Ensure v1 is seeded from assembledDocument. Works for both live
-    // sessions (mutation persists) and hydrated archive sessions (mutation
-    // is ephemeral but the response still contains v1).
-    const sessionRecord = session as SessionState;
-    if (!sessionRecord.revisions) {
-      // Hydrated archive sessions lack the field — initialize so we can seed v1.
-      (sessionRecord as unknown as { revisions: SessionState['revisions'] }).revisions = [];
-    }
-    if (sessionRecord.revisions.length === 0 && sessionRecord.assembledDocument) {
-      sessionRecord.revisions.push({
-        version: 1,
-        document: sessionRecord.assembledDocument,
-        instructions: '',
-        createdAt: new Date().toISOString(),
-        costUsd: 0,
-      });
-    }
-
-    const revisions = (sessionRecord.revisions ?? []).map(r => ({
+    const merged = loadMergedSessionRevisions(id, session as SessionState);
+    const revisions = merged.map(r => ({
       version: r.version,
       instructions: r.instructions,
       createdAt: r.createdAt,
@@ -1561,24 +1683,8 @@ ${matterContext}`;
   });
 
   // ── POST /api/sessions/:id/revise — partner-style review loop ────────
-  // The partner returns the work product with notes; the team produces v2.
-  // Single Opus call (focused, fast, ~$0.50, 30-60s) — not a full re-run
-  // of the multi-agent pipeline. Stack semantics: every revision is kept.
-  //
-  // Audit hardening (C2 + H5 + H6 + H8 + M11):
-  //   C2 — reject hydrated archive sessions: the in-memory `revisions` push
-  //        is request-scoped on hydrated objects and would silently lose
-  //        the user's $0.50 work product on response. Until we add a real
-  //        session_revisions persistence layer, fail fast with a clear 409.
-  //   H5 — owner-only access (checked above on getSessionOrHydrate).
-  //   H6 — per-session lock so two concurrent submits don't race on
-  //        nextVersion, double-charge, or push duplicate version numbers.
-  //   H8 — debit billable hours BEFORE the LLM call, with idempotency on
-  //        `revision:<sessionId>:<version>`. No more free revisions.
-  //   M11 — 90s timeout to give up before reverse proxies kill the request.
-  //
-  // Body: { instructions: string }
-  // Returns: { version, document, costUsd, createdAt }
+  // Backed by SQLite `session_revisions`, so both live and archived/hydrated
+  // engagements can be revised without losing work product across restarts.
   fastify.post('/api/sessions/:id/revise', async (request, reply) => {
     const { id } = request.params as { id: string };
     const session = getSessionOrHydrate(sessionManager, id);
@@ -1586,15 +1692,6 @@ ${matterContext}`;
 
     if (!checkSessionOrHydrateOwnership(request, session)) {
       return reply.status(404).send({ error: `Session not found: ${id}` });
-    }
-
-    // C2 — reject hydrated sessions: mutations are request-scoped (lost on
-    // GC) and the cost would not be billed. Show the user a clear path.
-    if (isHydratedFromArchive(session)) {
-      return reply.status(409).send({
-        error: 'This engagement has been archived. Download the current version, then start a new engagement to make changes.',
-        code: 'SESSION_ARCHIVED',
-      });
     }
 
     const sessionRecord = session as SessionState;
@@ -1624,19 +1721,9 @@ ${matterContext}`;
     }
 
     try {
-      // Seed v1 lazily from assembledDocument if this is the first revision.
-      if (!sessionRecord.revisions) sessionRecord.revisions = [];
-      if (sessionRecord.revisions.length === 0) {
-        sessionRecord.revisions.push({
-          version: 1,
-          document: sessionRecord.assembledDocument,
-          instructions: '',
-          createdAt: new Date().toISOString(),
-          costUsd: 0,
-        });
-      }
-
-      const previous = sessionRecord.revisions[sessionRecord.revisions.length - 1];
+      // Load existing revisions from SQLite + memory (seeding v1 from assembledDocument if needed).
+      const existingRevisions = loadMergedSessionRevisions(id, sessionRecord);
+      const previous = existingRevisions[existingRevisions.length - 1];
       const nextVersion = previous.version + 1;
 
       // H8 — debit a per-revision estimate (~$0.50 worth of hours) BEFORE
@@ -1722,6 +1809,31 @@ Apply the partner's notes following the rules in your system prompt. Preserve ev
       };
       sessionRecord.revisions.push(revision);
 
+      // Persist revision to SQLite (`session_revisions`) and index into Working Memory
+      try {
+        saveSessionRevision({
+          sessionId: id,
+          version: nextVersion,
+          label: `v${nextVersion}`,
+          document: revision.document,
+          instructions,
+          costUsd,
+        });
+        const matterWsId =
+          (session as { matterWorkspaceId?: string | null }).matterWorkspaceId
+          ?? getMatterWorkspaceBySession(id)?.id
+          ?? null;
+        indexMatterDocument({
+          sessionId: id,
+          matterId: matterWsId,
+          title: `Revision v${nextVersion}.md`,
+          content: revision.document,
+          docType: 'revision',
+        });
+      } catch (persistErr) {
+        logger.warn('Failed to persist session revision to SQLite', { sessionId: id, version: nextVersion, error: persistErr });
+      }
+
       // Note: we do NOT overwrite assembledDocument. v1 stays canonical;
       // the latest revision is fetched explicitly by the frontend.
 
@@ -1772,23 +1884,9 @@ Apply the partner's notes following the rules in your system prompt. Preserve ev
       return reply.status(404).send({ error: `Session not found: ${id}` });
     }
 
-    const sessionRecord = session as SessionState;
-    if (!sessionRecord.revisions) {
-      // Hydrated archive sessions lack the field — initialize so we can seed v1.
-      (sessionRecord as unknown as { revisions: SessionState['revisions'] }).revisions = [];
-    }
-    if (sessionRecord.revisions.length === 0 && sessionRecord.assembledDocument) {
-      sessionRecord.revisions.push({
-        version: 1,
-        document: sessionRecord.assembledDocument,
-        instructions: '',
-        createdAt: new Date().toISOString(),
-        costUsd: 0,
-      });
-    }
-
+    const merged = loadMergedSessionRevisions(id, session as SessionState);
     const v = parseInt(version, 10);
-    const rev = (sessionRecord.revisions ?? []).find(r => r.version === v);
+    const rev = merged.find(r => r.version === v);
     if (!rev) return reply.status(404).send({ error: `Revision v${version} not found.` });
     return reply.send(rev);
   });

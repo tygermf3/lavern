@@ -165,6 +165,14 @@ export const config = {
     dbPath: process.env.OPEN_US_LAW_DB_PATH ?? 'C:\\dev\\data\\open-us-law\\open_us_law.sqlite',
   },
 
+  // Specialist Hub (C:\dev\hierarchy) Tier A local SQLite replica (law, civic, etc.)
+  hierarchy: {
+    workDir: process.env.HIERARCHY_WORK_DIR ?? 'C:\\dev\\hierarchy\\data\\work',
+    workerUrl: process.env.HIERARCHY_WORKER_URL ?? 'https://hierarchy-hub.m1fn.workers.dev',
+    adminApiKey: process.env.HIERARCHY_ADMIN_API_KEY ?? '',
+    publishEnabled: process.env.LAVERN_HIERARCHY_PUBLISH_ENABLED === 'true',
+  },
+
   // Vaquill Live Legal API: codified federal & 50-state statutes, regulations, court rules
   vaquill: {
     apiKey: process.env.VAQUILL_API_KEY ?? '',

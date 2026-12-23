@@ -30,6 +30,10 @@ import type { AgentRole } from '../types/index.js';
  */
 export interface HydratedSession {
   id: string;
+  /** Parent session ID when created via continuation / follow-up. */
+  parentSessionId?: string | null;
+  /** Linked v23 Matter Vault workspace ID, if any. */
+  matterWorkspaceId?: string | null;
   /** The provider the engagement ran on — follow-up calls must use it, not the server default. */
   provider: string | null;
   workflowTemplateId: string | null;
@@ -73,6 +77,7 @@ interface SummaryJson {
   }>;
   resolutions?: Array<{
     debateTopic?: string;
+    topic?: string;
     resolution?: string;
     winningPosition?: string;
     evidenceWeight?: string;
@@ -132,7 +137,7 @@ export function hydrateSessionFromArchive(archived: ArchivedSession): HydratedSe
 
   const resolutions: DebateResolution[] = (summary.resolutions ?? []).map((r, i) => ({
     id: `archived-resolution-${i}`,
-    debateTopic: r.debateTopic ?? '',
+    debateTopic: r.debateTopic ?? r.topic ?? '',
     findingIds: [],
     resolution: r.resolution ?? '',
     winningPosition: r.winningPosition ?? '',
@@ -145,6 +150,8 @@ export function hydrateSessionFromArchive(archived: ArchivedSession): HydratedSe
 
   return {
     id: archived.id,
+    parentSessionId: archived.parent_session_id ?? (summary as { parentSessionId?: string | null }).parentSessionId ?? null,
+    matterWorkspaceId: archived.matter_workspace_id ?? (summary as { matterWorkspaceId?: string | null }).matterWorkspaceId ?? null,
     provider: (summary as { provider?: string }).provider ?? null,
     workflowTemplateId: archived.workflow_id ?? null,
     accumulatedCost: archived.cost_usd ?? 0,
