@@ -341,14 +341,14 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
                   { label: 'Guided Engagement Flow', hash: '#/intake' },
                   { label: 'My Cases & History', hash: '#/my-cases' },
                   { label: 'Archive', hash: '#/archive' },
+                  { label: 'Custom Agent Builder', hash: '#/agent-builder' },
+                  { label: 'My Page & Settings', hash: '#/my-page' },
                   { label: 'Clawern (Folder Watcher)', hash: '#/claw' },
                   { label: 'Ralph Loop', hash: '#/ralph' },
                   { label: 'Dispatch', hash: '#/dispatch' },
                   { label: 'The Lavern Challenge', hash: '#/challenge' },
-                  { label: 'Custom Agent Builder', hash: '#/agent-builder' },
-                  { label: 'Agent Docs (67 Prompts)', hash: '#/agent-docs' },
                   { label: 'Partner Consult', hash: '#/partner' },
-                  { label: 'My Page & Settings', hash: '#/my-page' },
+                  { label: 'Agent API Docs (/api/engage)', hash: '#/agent-docs' },
                 ].map(item => (
                   <button
                     key={item.hash}
@@ -489,10 +489,17 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
       >
         {/* Textarea */}
         {continueFrom && (
-          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-7 py-2.5 bg-bg-panel border-b border-border text-xs font-sans text-text-secondary">
-            <span>
-              <strong className="text-text font-semibold">Continuing matter:</strong> {continueFrom.title}
-              <span className="text-text-dim ml-1.5">— prior work & findings will be loaded automatically</span>
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-7 py-3.5 bg-accent/10 border-b-2 border-accent text-sm sm:text-base font-sans text-text">
+            <span className="flex items-center gap-2.5 flex-wrap">
+              <span
+                className="inline-block w-2.5 h-2.5 rounded-full bg-accent animate-pulse shrink-0"
+                aria-hidden="true"
+              />
+              <strong className="text-accent font-bold uppercase tracking-wide animate-pulse">
+                Continuing Matter:
+              </strong>
+              <strong className="text-text font-semibold">{continueFrom.title}</strong>
+              <span className="text-text-secondary text-xs sm:text-sm">— prior work & findings will be loaded automatically</span>
             </span>
             <button
               type="button"
@@ -501,7 +508,7 @@ export default function QuickStartView({ onQuickStart, onGuidedFlow, onChallenge
                 setContinueFrom(null);
               }}
               aria-label="Clear continued matter"
-              className="bg-transparent border-none text-text-muted hover:text-text cursor-pointer text-sm leading-none px-1"
+              className="bg-transparent border-none text-text-muted hover:text-text cursor-pointer text-lg leading-none px-1.5"
             >
               ×
             </button>

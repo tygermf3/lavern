@@ -75,12 +75,33 @@ export default function DeliveryView({ onContinue, onBack, onSkip }: Props) {
   });
 
   // Read matter info from sessionStorage
-  const [matterInfo] = useState<MatterInfo>(() => {
+  const [matterInfo, setMatterInfo] = useState<MatterInfo>(() => {
     try {
       const stored = sessionStorage.getItem('shem-matter-data');
       return stored ? JSON.parse(stored) : {};
     } catch { return {}; }
   });
+
+  const handleRenameMatter = async (nextTitle: string) => {
+    if (!data?.sessionId || isDemo) return;
+    try {
+      const res = await fetch(`/api/sessions/${data.sessionId}/title`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title: nextTitle }),
+      });
+      if (!res.ok) {
+        const msg = await res.text().catch(() => '');
+        console.warn('[DeliveryView] Rename failed:', res.status, msg);
+        window.alert(`Could not save rename (${res.status}): ${msg || 'unknown error'}`);
+        return;
+      }
+      const updated = { ...matterInfo, matterTitle: nextTitle };
+      setMatterInfo(updated);
+      try { sessionStorage.setItem('shem-matter-data', JSON.stringify(updated)); } catch { /* ignore */ }
+    } catch { /* non-fatal */ }
+  };
 
   return (
     <main style={{
@@ -89,8 +110,10 @@ export default function DeliveryView({ onContinue, onBack, onSkip }: Props) {
     }} id="main-content">
       <DeliveryHeader
         matterNumber={matterInfo.matterNumber}
+        matterTitle={matterInfo.matterTitle || data?.documentTitle}
         matterType={matterInfo.matterType}
         jurisdiction={matterInfo.jurisdiction}
+        onRename={!isDemo && data?.sessionId ? (t) => void handleRenameMatter(t) : undefined}
         onBack={isArchiveView ? () => { window.location.hash = '#/my-cases'; } : onBack}
         onSkip={isArchiveView ? undefined : onSkip}
       />

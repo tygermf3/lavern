@@ -170,6 +170,8 @@ export function ConversationTab({
   const sendTextRef = useRef<((text: string) => void) | null>(null);
   const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [editingChatId, setEditingChatId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
 
   // Load saved chat threads for this session on mount
   useEffect(() => {
@@ -200,6 +202,22 @@ export function ConversationTab({
       setMessages(loaded);
     } catch { /* non-fatal */ }
   }, [setMessages]);
+
+  const saveRenameChat = useCallback(async (chatId: string, originalTitle: string) => {
+    const trimmed = editingTitle.trim();
+    setEditingChatId(null);
+    if (!trimmed || trimmed === originalTitle) return;
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ title: trimmed }),
+      });
+      if (!res.ok) return;
+      setChats(prev => prev.map(c => (c.id === chatId ? { ...c, title: trimmed } : c)));
+    } catch { /* non-fatal */ }
+  }, [editingTitle]);
 
   const handleNewChat = useCallback(async () => {
     const title = window.prompt('Chat title (optional):', `Chat ${chats.length + 1}`)?.trim() || `Chat ${chats.length + 1}`;
@@ -407,24 +425,77 @@ export function ConversationTab({
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: spacing.md }}>
           {chats.map(c => {
             const active = c.id === activeChatId;
+            const isEditing = editingChatId === c.id;
             return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => void selectChat(c.id)}
-                style={{
-                  padding: '4px 10px',
-                  fontSize: 11,
-                  fontFamily: fonts.sans,
-                  borderRadius: radii.sm,
-                  border: `1px solid ${active ? colors.text : colors.border}`,
-                  backgroundColor: active ? colors.text : 'transparent',
-                  color: active ? '#fff' : colors.textSecondary,
-                  cursor: 'pointer',
-                }}
-              >
-                {c.title}
-              </button>
+              <div key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                {isEditing ? (
+                  <input
+                    type="text"
+                    value={editingTitle}
+                    autoFocus
+                    onChange={e => setEditingTitle(e.target.value)}
+                    onBlur={() => void saveRenameChat(c.id, c.title)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void saveRenameChat(c.id, c.title);
+                      } else if (e.key === 'Escape') {
+                        setEditingChatId(null);
+                      }
+                    }}
+                    style={{
+                      padding: '4px 8px',
+                      fontSize: 11,
+                      fontFamily: fonts.sans,
+                      borderRadius: radii.sm,
+                      border: `1px solid ${colors.accent}`,
+                      backgroundColor: colors.bgCard,
+                      color: colors.text,
+                      outline: 'none',
+                      minWidth: 120,
+                    }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void selectChat(c.id)}
+                      style={{
+                        padding: '4px 10px',
+                        fontSize: 11,
+                        fontFamily: fonts.sans,
+                        borderRadius: radii.sm,
+                        border: `1px solid ${active ? colors.text : colors.border}`,
+                        backgroundColor: active ? colors.text : 'transparent',
+                        color: active ? '#fff' : colors.textSecondary,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {c.title}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingChatId(c.id);
+                        setEditingTitle(c.title);
+                      }}
+                      title="Edit chat title"
+                      aria-label={`Edit chat title: ${c.title}`}
+                      style={{
+                        padding: '3px 6px',
+                        fontSize: 11,
+                        borderRadius: radii.sm,
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: 'transparent',
+                        color: colors.textMuted,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ✎
+                    </button>
+                  </>
+                )}
+              </div>
             );
           })}
         </div>

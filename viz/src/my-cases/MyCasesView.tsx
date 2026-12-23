@@ -77,7 +77,10 @@ export default function MyCasesView({ onConnectSession, onConnectReplay, onBack 
         credentials: 'include',
         body: JSON.stringify({ title: next.trim() }),
       });
-      if (!res.ok) throw new Error('Rename failed');
+      if (!res.ok) {
+        const msg = await res.text().catch(() => '');
+        throw new Error(`Rename failed (${res.status}): ${msg || 'unknown error'}`);
+      }
       setArchivedSessions(prev => prev.map(s => (s.id === session.id ? { ...s, title: next.trim() } : s)));
     } catch {
       setError('Could not rename session. Please try again.');
