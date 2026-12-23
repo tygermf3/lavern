@@ -166,10 +166,36 @@ export function createSessionChat(input: {
   return getDb().prepare(`SELECT * FROM session_chats WHERE id = ?`).get(id) as SessionChatRow;
 }
 
-export function listSessionChats(sessionId: string): SessionChatRow[] {
+let archivedColumnReady = false;
+function ensureArchivedColumn(): void {
+  if (archivedColumnReady) return;
+  try {
+    const cols = getDb().prepare(`PRAGMA table_info(session_chats)`).all() as { name: string }[];
+    if (!cols.some(c => c.name === 'archived')) {
+      getDb().prepare(`ALTER TABLE session_chats ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`).run();
+    }
+    archivedColumnReady = true;
+  } catch {
+    // Non-fatal — retry next call
+  }
+}
+
+export function listSessionChats(sessionId: string, includeArchived = false): SessionChatRow[] {
+  ensureArchivedColumn();
+  if (includeArchived) {
+    return getDb().prepare(`
+      SELECT * FROM session_chats WHERE session_id = ? ORDER BY archived ASC, updated_at DESC
+    `).all(sessionId) as SessionChatRow[];
+  }
   return getDb().prepare(`
-    SELECT * FROM session_chats WHERE session_id = ? ORDER BY updated_at DESC
+    SELECT * FROM session_chats WHERE session_id = ? AND COALESCE(archived, 0) = 0 ORDER BY updated_at DESC
   `).all(sessionId) as SessionChatRow[];
+}
+
+export function setSessionChatArchived(chatId: string, archived: boolean): void {
+  ensureArchivedColumn();
+  getDb().prepare(`UPDATE session_chats SET archived = ?, updated_at = ? WHERE id = ?`)
+    .run(archived ? 1 : 0, nowIso(), chatId);
 }
 
 export function renameSessionChat(chatId: string, title: string): void {

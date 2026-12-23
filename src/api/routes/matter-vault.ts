@@ -20,7 +20,9 @@ import {
   createSessionChat,
   listSessionChats,
   renameSessionChat,
+  setSessionChatArchived,
   deleteSessionChat,
+  addChatMessage,
   listChatMessages,
   listMatterArtifacts,
   createMatterArtifact,
@@ -224,7 +226,8 @@ export function registerMatterVaultRoutes(fastify: FastifyInstance): void {
   // ── Persistent Multi-Chat Threads ───────────────────────────────────
   fastify.get('/api/sessions/:id/chats', async (request) => {
     const { id } = request.params as { id: string };
-    return { chats: listSessionChats(id) };
+    const { includeArchived } = (request.query ?? {}) as { includeArchived?: string };
+    return { chats: listSessionChats(id, includeArchived === '1' || includeArchived === 'true') };
   });
 
   fastify.post('/api/sessions/:id/chats', async (request, reply) => {
@@ -240,11 +243,26 @@ export function registerMatterVaultRoutes(fastify: FastifyInstance): void {
 
   fastify.patch('/api/chats/:chatId', async (request, reply) => {
     const { chatId } = request.params as { chatId: string };
-    const body = request.body as { title?: string } | undefined;
-    const title = (body?.title ?? '').trim();
-    if (!title) return reply.status(400).send({ error: 'title is required.' });
-    renameSessionChat(chatId, title);
-    return { success: true, chatId, title };
+    const body = request.body as { title?: string; archived?: boolean } | undefined;
+    const hasTitle = typeof body?.title === 'string';
+    const hasArchived = typeof body?.archived === 'boolean';
+    if (!hasTitle && !hasArchived) {
+      return reply.status(400).send({ error: 'title or archived is required.' });
+    }
+    if (hasTitle) {
+      const title = (body?.title ?? '').trim();
+      if (!title) return reply.status(400).send({ error: 'title cannot be empty.' });
+      renameSessionChat(chatId, title);
+    }
+    if (hasArchived) {
+      setSessionChatArchived(chatId, Boolean(body?.archived));
+    }
+    return {
+      success: true,
+      chatId,
+      ...(hasTitle ? { title: (body?.title ?? '').trim() } : {}),
+      ...(hasArchived ? { archived: Boolean(body?.archived) } : {}),
+    };
   });
 
   fastify.delete('/api/chats/:chatId', async (request) => {
@@ -256,5 +274,26 @@ export function registerMatterVaultRoutes(fastify: FastifyInstance): void {
   fastify.get('/api/chats/:chatId/messages', async (request) => {
     const { chatId } = request.params as { chatId: string };
     return { messages: listChatMessages(chatId) };
+  });
+
+  fastify.post('/api/chats/:chatId/messages', async (request, reply) => {
+    const { chatId } = request.params as { chatId: string };
+    const body = request.body as {
+      messages?: { role: 'user' | 'assistant'; content: string }[];
+    } | undefined;
+    const items = Array.isArray(body?.messages) ? body.messages : [];
+    const valid = items.filter(
+      (m): m is { role: 'user' | 'assistant'; content: string } =>
+        m != null &&
+        (m.role === 'user' || m.role === 'assistant') &&
+        typeof m.content === 'string' &&
+        m.content.trim().length > 0 &&
+        m.content.length <= 50_000,
+    );
+    if (valid.length === 0) {
+      return reply.status(400).send({ error: 'messages array with at least one valid user/assistant entry is required.' });
+    }
+    const saved = valid.map(m => addChatMessage({ chatId, role: m.role, content: m.content }));
+    return reply.status(201).send({ saved: saved.length, messages: saved });
   });
 }

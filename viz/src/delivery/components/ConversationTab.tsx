@@ -168,27 +168,98 @@ export function ConversationTab({
   } = useVoiceInput();
   const [micActive, setMicActive] = useState(false);
   const sendTextRef = useRef<((text: string) => void) | null>(null);
-  const [chats, setChats] = useState<{ id: string; title: string }[]>([]);
+  const [chats, setChats] = useState<{ id: string; title: string; archived?: number }[]>([]);
+  const [showArchived, setShowArchived] = useState(false);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [editingChatId, setEditingChatId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+  // Ephemeral Side-Chat (/btw) & Local Only (Ollama) mode
+  const [localOnly, setLocalOnly] = useState(false);
+  const [ollamaModels, setOllamaModels] = useState<string[]>([]);
+  const [selectedLocalModel, setSelectedLocalModel] = useState<string>('');
+  const [sideChatOpen, setSideChatOpen] = useState(false);
 
-  // Load saved chat threads for this session on mount
+  // Refresh available local Ollama models whenever Local Only is enabled
+  useEffect(() => {
+    if (!localOnly) return;
+    let cancelled = false;
+    fetch('/api/ollama/models', { credentials: 'include' })
+      .then(r => (r.ok ? r.json() : { models: [], defaultModel: '' }))
+      .then((d: { models?: string[]; defaultModel?: string }) => {
+        if (cancelled) return;
+        const list = d.models ?? [];
+        setOllamaModels(list);
+        setSelectedLocalModel(prev => {
+          if (prev && list.includes(prev)) return prev;
+          if (d.defaultModel && list.includes(d.defaultModel)) return d.defaultModel;
+          const firstOnDevice = list.find(m => !m.includes(':cloud') && !m.includes('-cloud'));
+          return firstOnDevice ?? list[0] ?? '';
+        });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [localOnly]);
+  const [sideMessages, setSideMessages] = useState<(ConversationMessage & { moved?: boolean })[]>([]);
+  const [sideInput, setSideInput] = useState('');
+  const [sideStreaming, setSideStreaming] = useState(false);
+  const sideInputRef = useRef<HTMLTextAreaElement>(null);
+  const sideMessagesRef = useRef(sideMessages);
+  sideMessagesRef.current = sideMessages;
+
+  // Load saved chat threads for this session on mount (including archived count)
   useEffect(() => {
     let cancelled = false;
-    fetch(`/api/sessions/${sessionId}/chats`, { credentials: 'include' })
+    fetch(`/api/sessions/${sessionId}/chats?includeArchived=1`, { credentials: 'include' })
       .then(r => (r.ok ? r.json() : { chats: [] }))
-      .then((d: { chats?: { id: string; title: string }[] }) => {
+      .then((d: { chats?: { id: string; title: string; archived?: number }[] }) => {
         if (cancelled) return;
         const list = d.chats ?? [];
         setChats(list);
-        if (list.length > 0 && !activeChatId) {
-          setActiveChatId(list[0].id);
+        const firstActive = list.find(c => !c.archived) ?? list[0];
+        if (firstActive && !activeChatId) {
+          setActiveChatId(firstActive.id);
         }
       })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [sessionId]);
+
+  const handleToggleArchiveChat = useCallback(async (chatId: string, archive: boolean) => {
+    const res = await fetch(`/api/chats/${chatId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ archived: archive }),
+    });
+    if (!res.ok) return;
+    setChats(prev => {
+      const updated = prev.map(c => (c.id === chatId ? { ...c, archived: archive ? 1 : 0 } : c));
+      if (archive && activeChatId === chatId) {
+        const nextActive = updated.find(c => !c.archived);
+        setActiveChatId(nextActive ? nextActive.id : null);
+        if (!nextActive) setMessages([]);
+      }
+      return updated;
+    });
+  }, [activeChatId, setMessages]);
+
+  const handleDeleteChat = useCallback(async (chatId: string, title: string) => {
+    if (!window.confirm(`Delete chat "${title}" permanently?`)) return;
+    const res = await fetch(`/api/chats/${chatId}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    });
+    if (!res.ok) return;
+    setChats(prev => {
+      const updated = prev.filter(c => c.id !== chatId);
+      if (activeChatId === chatId) {
+        const nextActive = updated.find(c => !c.archived);
+        setActiveChatId(nextActive ? nextActive.id : null);
+        if (!nextActive) setMessages([]);
+      }
+      return updated;
+    });
+  }, [activeChatId, setMessages]);
 
   const selectChat = useCallback(async (chatId: string) => {
     setActiveChatId(chatId);
@@ -247,9 +318,130 @@ export function ConversationTab({
     return () => { abortRef.current?.abort(); };
   }, []);
 
+  const sendSideMessage = useCallback(async (overrideText?: string) => {
+    const text = (overrideText ?? sideInput).trim();
+    if (!text || sideStreaming) return;
+    setSideChatOpen(true);
+
+    const userMsg = { role: 'user' as const, content: text };
+    const history = sideMessagesRef.current.map(m => ({ role: m.role, content: m.content }));
+    setSideMessages(prev => [...prev, userMsg, { role: 'assistant', content: '' }]);
+    if (!overrideText) setSideInput('');
+    setSideStreaming(true);
+
+    try {
+      const res = await fetch(`/api/sessions/${sessionId}/conversation`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          message: text,
+          history,
+          ephemeral: true,
+          localOnly,
+          localModel: localOnly && selectedLocalModel ? selectedLocalModel : undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: 'Request failed' }));
+        setSideMessages(prev => {
+          const updated = [...prev];
+          if (updated.length > 0) {
+            updated[updated.length - 1] = { role: 'assistant', content: `Error: ${err.error || 'Something went wrong.'}` };
+          }
+          return updated;
+        });
+        if (!overrideText) setSideInput(text);
+        return;
+      }
+      const data = await res.json().catch(() => null) as { content?: string; error?: string } | null;
+      const answer = data?.content ?? '';
+      setSideMessages(prev => {
+        const updated = [...prev];
+        if (updated.length > 0) {
+          updated[updated.length - 1] = {
+            role: 'assistant',
+            content: answer || (data?.error ? `Error: ${data.error}` : 'No response received from the server.'),
+          };
+        }
+        return updated;
+      });
+    } catch (err) {
+      setSideMessages(prev => {
+        const updated = [...prev];
+        if (updated.length > 0) {
+          updated[updated.length - 1] = {
+            role: 'assistant',
+            content: `Connection error: ${err instanceof Error ? err.message : 'Unable to reach the server.'}`,
+          };
+        }
+        return updated;
+      });
+      if (!overrideText) setSideInput(text);
+    } finally {
+      setSideStreaming(false);
+      sideInputRef.current?.focus();
+    }
+  }, [sideInput, sideStreaming, sessionId, localOnly, selectedLocalModel]);
+
+  const moveSideExchangeToMain = useCallback(async (assistantIdx: number) => {
+    const assistantMsg = sideMessagesRef.current[assistantIdx];
+    const userMsg = assistantIdx > 0 && sideMessagesRef.current[assistantIdx - 1]?.role === 'user'
+      ? sideMessagesRef.current[assistantIdx - 1]
+      : null;
+    if (!assistantMsg || assistantMsg.role !== 'assistant' || !assistantMsg.content) return;
+
+    const toPromote: ConversationMessage[] = [
+      ...(userMsg ? [{ role: 'user' as const, content: userMsg.content }] : []),
+      { role: 'assistant' as const, content: assistantMsg.content },
+    ];
+    setMessages(prev => [...prev, ...toPromote]);
+    setSideMessages(prev => prev.map((m, idx) => (idx === assistantIdx ? { ...m, moved: true } : m)));
+
+    try {
+      let chatIdToUse = activeChatId;
+      if (!chatIdToUse) {
+        const createRes = await fetch(`/api/sessions/${sessionId}/chats`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ title: (userMsg?.content ?? assistantMsg.content).slice(0, 60) || 'New Chat' }),
+        });
+        if (createRes.ok) {
+          const created = await createRes.json() as { chat: { id: string; title: string } };
+          chatIdToUse = created.chat.id;
+          setActiveChatId(created.chat.id);
+          setChats(prev => [created.chat, ...prev]);
+        }
+      }
+      if (chatIdToUse) {
+        await fetch(`/api/chats/${chatIdToUse}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ messages: toPromote }),
+        });
+      }
+    } catch { /* UI already updated optimistically */ }
+  }, [activeChatId, sessionId, setMessages]);
+
   const sendMessage = useCallback(async (overrideText?: string) => {
-    const text = (overrideText ?? input).trim();
-    if (!text || streaming) return;
+    const rawText = (overrideText ?? input).trim();
+    if (!rawText || streaming) return;
+
+    // Auto-route `/btw <question>` into the ephemeral side-chat
+    if (/^\/btw\b/i.test(rawText)) {
+      const sideText = rawText.replace(/^\/btw\b\s*/i, '').trim();
+      if (!overrideText) setInput('');
+      setSideChatOpen(true);
+      if (sideText) {
+        void sendSideMessage(sideText);
+      } else {
+        setTimeout(() => sideInputRef.current?.focus(), 0);
+      }
+      return;
+    }
+    const text = rawText;
 
     const userMessage: ConversationMessage = { role: 'user', content: text };
     const history = [...messagesRef.current];
@@ -288,7 +480,13 @@ export function ConversationTab({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({ message: text, history, ...(chatIdToUse ? { chatId: chatIdToUse } : {}) }),
+        body: JSON.stringify({
+          message: text,
+          history,
+          localOnly,
+          localModel: localOnly && selectedLocalModel ? selectedLocalModel : undefined,
+          ...(chatIdToUse ? { chatId: chatIdToUse } : {}),
+        }),
         signal: controller.signal,
       });
 
@@ -350,7 +548,7 @@ export function ConversationTab({
       }
       abortRef.current = null;
     }
-  }, [input, streaming, sessionId, activeChatId, setMessages, setInput, setStreaming]);
+  }, [input, streaming, sessionId, activeChatId, localOnly, selectedLocalModel, sendSideMessage, setMessages, setInput, setStreaming]);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -399,35 +597,261 @@ export function ConversationTab({
             Persistent project chats — questions, what-ifs, strategy, and follow-up analysis
           </div>
         </div>
-        <button
-          type="button"
-          onClick={() => void handleNewChat()}
-          disabled={streaming}
-          style={{
-            padding: '6px 12px',
-            fontSize: 11,
-            fontWeight: 600,
-            fontFamily: fonts.sans,
-            letterSpacing: 0.4,
-            borderRadius: radii.sm,
-            border: `1px solid ${colors.border}`,
-            backgroundColor: 'transparent',
-            color: colors.text,
-            cursor: streaming ? 'not-allowed' : 'pointer',
-          }}
-        >
-          + New Chat
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            type="button"
+            onClick={() => setLocalOnly(prev => !prev)}
+            title="Route chat strictly to local Ollama (http://127.0.0.1:11434) — never leaves this machine"
+            style={{
+              padding: '6px 10px',
+              fontSize: 11,
+              fontWeight: 600,
+              fontFamily: fonts.sans,
+              letterSpacing: 0.3,
+              borderRadius: radii.sm,
+              border: `1px solid ${localOnly ? '#2e6f40' : colors.border}`,
+              backgroundColor: localOnly ? 'rgba(46,111,64,0.1)' : 'transparent',
+              color: localOnly ? '#2e6f40' : colors.textSecondary,
+              cursor: 'pointer',
+            }}
+          >
+            {localOnly ? '● Local Only (Ollama)' : 'Local Only (Ollama)'}
+          </button>
+          {localOnly && ollamaModels.length > 0 && (
+            <select
+              value={selectedLocalModel}
+              onChange={e => setSelectedLocalModel(e.target.value)}
+              title="Choose which downloaded Ollama model to use"
+              style={{
+                padding: '5px 8px',
+                fontSize: 11,
+                fontFamily: fonts.sans,
+                borderRadius: radii.sm,
+                border: `1px solid ${colors.border}`,
+                backgroundColor: colors.bgCard,
+                color: colors.text,
+                cursor: 'pointer',
+              }}
+            >
+              {ollamaModels.map(m => (
+                <option key={m} value={m}>
+                  {m.includes(':cloud') || m.includes('-cloud') ? `${m} (cloud)` : m}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setSideChatOpen(prev => {
+                const next = !prev;
+                if (next) setTimeout(() => sideInputRef.current?.focus(), 0);
+                return next;
+              });
+            }}
+            title="Toggle ephemeral Side-Chat (/btw) — not saved unless moved to Main Chat"
+            style={{
+              padding: '6px 10px',
+              fontSize: 11,
+              fontWeight: 600,
+              fontFamily: fonts.sans,
+              letterSpacing: 0.3,
+              borderRadius: radii.sm,
+              border: `1px solid ${sideChatOpen ? colors.accent : colors.border}`,
+              backgroundColor: sideChatOpen ? 'rgba(0,0,0,0.05)' : 'transparent',
+              color: sideChatOpen ? colors.text : colors.textSecondary,
+              cursor: 'pointer',
+            }}
+          >
+            /btw Side-Chat
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleNewChat()}
+            disabled={streaming}
+            style={{
+              padding: '6px 12px',
+              fontSize: 11,
+              fontWeight: 600,
+              fontFamily: fonts.sans,
+              letterSpacing: 0.4,
+              borderRadius: radii.sm,
+              border: `1px solid ${colors.border}`,
+              backgroundColor: 'transparent',
+              color: colors.text,
+              cursor: streaming ? 'not-allowed' : 'pointer',
+            }}
+          >
+            + New Chat
+          </button>
+        </div>
       </div>
 
+      {/* Ephemeral Side-Chat (/btw) drawer */}
+      {sideChatOpen && (
+        <div
+          style={{
+            marginBottom: spacing.md,
+            padding: spacing.md,
+            borderRadius: radii.sm,
+            border: `1px dashed ${colors.border}`,
+            backgroundColor: colors.bgPanel,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: spacing.sm,
+            maxHeight: 280,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 11, fontWeight: 600, color: colors.textSecondary, fontFamily: fonts.sans }}>
+              Side-Chat (/btw) · Ephemeral (not saved to matter)
+              {localOnly ? ' · Local Ollama' : ''}
+            </span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {sideMessages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSideMessages([])}
+                  style={{
+                    padding: '2px 8px',
+                    fontSize: 10,
+                    fontFamily: fonts.sans,
+                    borderRadius: radii.sm,
+                    border: `1px solid ${colors.border}`,
+                    backgroundColor: 'transparent',
+                    color: colors.textMuted,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSideChatOpen(false)}
+                style={{
+                  padding: '2px 8px',
+                  fontSize: 10,
+                  fontFamily: fonts.sans,
+                  borderRadius: radii.sm,
+                  border: `1px solid ${colors.border}`,
+                  backgroundColor: 'transparent',
+                  color: colors.textMuted,
+                  cursor: 'pointer',
+                }}
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          {sideMessages.length > 0 && (
+            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 160 }}>
+              {sideMessages.map((m, idx) => (
+                <div
+                  key={`side-${idx}-${m.content.length}`}
+                  style={{
+                    alignSelf: m.role === 'user' ? 'flex-end' : 'flex-start',
+                    maxWidth: '90%',
+                    padding: '6px 10px',
+                    borderRadius: radii.sm,
+                    fontSize: 12,
+                    fontFamily: fonts.sans,
+                    lineHeight: 1.5,
+                    backgroundColor: m.role === 'user' ? colors.text : colors.bgCard,
+                    color: m.role === 'user' ? '#fff' : colors.text,
+                    border: m.role === 'assistant' ? `1px solid ${colors.border}` : 'none',
+                  }}
+                >
+                  {m.role === 'assistant' && m.content === '' && sideStreaming ? (
+                    <span style={styles.thinking}>Thinking...</span>
+                  ) : m.role === 'assistant' ? (
+                    <>
+                      <div>{renderMarkdown(m.content)}</div>
+                      {m.content && !m.content.startsWith('Error:') && !m.content.startsWith('Connection error:') && (
+                        <div style={{ marginTop: 6, display: 'flex', justifyContent: 'flex-end' }}>
+                          <button
+                            type="button"
+                            disabled={Boolean(m.moved)}
+                            onClick={() => void moveSideExchangeToMain(idx)}
+                            style={{
+                              padding: '3px 8px',
+                              fontSize: 10,
+                              fontWeight: 600,
+                              fontFamily: fonts.sans,
+                              borderRadius: radii.sm,
+                              border: `1px solid ${colors.border}`,
+                              backgroundColor: m.moved ? 'rgba(46,111,64,0.08)' : 'transparent',
+                              color: m.moved ? '#2e6f40' : colors.textSecondary,
+                              cursor: m.moved ? 'default' : 'pointer',
+                            }}
+                          >
+                            {m.moved ? '✓ Moved to Main Chat' : 'Move to Main Chat →'}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span>{m.content}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 6 }}>
+            <textarea
+              ref={sideInputRef}
+              rows={1}
+              placeholder="Quick ephemeral question… (Enter to send)"
+              value={sideInput}
+              disabled={sideStreaming}
+              onChange={e => setSideInput(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  void sendSideMessage();
+                }
+              }}
+              style={{
+                ...styles.input,
+                padding: '8px 10px',
+                fontSize: 12,
+                minHeight: 34,
+                maxHeight: 90,
+                resize: 'vertical',
+              }}
+            />
+            <button
+              type="button"
+              disabled={sideStreaming || sideInput.trim().length === 0}
+              onClick={() => void sendSideMessage()}
+              style={{
+                ...styles.sendBtn,
+                padding: '8px 14px',
+                fontSize: 11,
+                opacity: sideStreaming || sideInput.trim().length === 0 ? 0.4 : 1,
+                cursor: sideStreaming || sideInput.trim().length === 0 ? 'not-allowed' : 'pointer',
+              }}
+            >
+              Ask
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Saved thread pills */}
-      {chats.length > 0 && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: spacing.md }}>
-          {chats.map(c => {
+      {chats.length > 0 && (() => {
+        const archivedCount = chats.filter(c => Boolean(c.archived)).length;
+        const visibleChats = showArchived ? chats : chats.filter(c => !c.archived);
+        return (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: spacing.md }}>
+          {visibleChats.map(c => {
             const active = c.id === activeChatId;
             const isEditing = editingChatId === c.id;
+            const isArchived = Boolean(c.archived);
             return (
-              <div key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+              <div key={c.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 2, opacity: isArchived ? 0.65 : 1 }}>
                 {isEditing ? (
                   <input
                     type="text"
@@ -471,7 +895,7 @@ export function ConversationTab({
                         cursor: 'pointer',
                       }}
                     >
-                      {c.title}
+                      {isArchived ? `[Archived] ${c.title}` : c.title}
                     </button>
                     <button
                       type="button"
@@ -493,13 +917,66 @@ export function ConversationTab({
                     >
                       ✎
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleArchiveChat(c.id, !isArchived)}
+                      title={isArchived ? 'Restore chat from archive' : 'Archive chat'}
+                      aria-label={isArchived ? `Restore chat: ${c.title}` : `Archive chat: ${c.title}`}
+                      style={{
+                        padding: '3px 6px',
+                        fontSize: 11,
+                        borderRadius: radii.sm,
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: 'transparent',
+                        color: colors.textMuted,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isArchived ? 'Restore' : 'Archive'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteChat(c.id, c.title)}
+                      title="Delete chat permanently"
+                      aria-label={`Delete chat: ${c.title}`}
+                      style={{
+                        padding: '3px 6px',
+                        fontSize: 11,
+                        borderRadius: radii.sm,
+                        border: `1px solid ${colors.border}`,
+                        backgroundColor: 'transparent',
+                        color: colors.textMuted,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      ×
+                    </button>
                   </>
                 )}
               </div>
             );
           })}
+          {archivedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowArchived(prev => !prev)}
+              style={{
+                padding: '4px 8px',
+                fontSize: 11,
+                fontFamily: fonts.sans,
+                borderRadius: radii.sm,
+                border: `1px dashed ${colors.border}`,
+                backgroundColor: 'transparent',
+                color: colors.textMuted,
+                cursor: 'pointer',
+              }}
+            >
+              {showArchived ? 'Hide archived' : `Show archived (${archivedCount})`}
+            </button>
+          )}
         </div>
-      )}
+        );
+      })()}
 
       {/* Messages */}
       <div style={styles.messageArea} aria-live="polite" aria-label="Conversation messages">

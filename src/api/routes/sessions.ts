@@ -1347,6 +1347,31 @@ export function registerSessionRoutes(
     });
   });
 
+  // ── GET /api/ollama/models — List locally pulled Ollama models ──────
+
+  fastify.get('/api/ollama/models', async (_request, reply) => {
+    const rawBase = (config.claw.localModelUrl || config.local.baseUrl || 'http://127.0.0.1:11434').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+    const defaultModel = config.claw.localModel || config.local.defaultModel || '';
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3000);
+      const res = await fetch(`${rawBase}/api/tags`, { signal: controller.signal });
+      clearTimeout(timer);
+      if (!res.ok) {
+        return reply.status(502).send({ error: `Ollama returned HTTP ${res.status}`, models: [], defaultModel });
+      }
+      const data = await res.json() as { models?: { name?: string }[] };
+      const models = (data.models ?? []).map(m => m.name).filter((n): n is string => Boolean(n));
+      return reply.send({ models, defaultModel });
+    } catch (err) {
+      return reply.status(503).send({
+        error: err instanceof Error ? err.message : 'Ollama unreachable',
+        models: [],
+        defaultModel,
+      });
+    }
+  });
+
   // ── POST /api/sessions/:id/conversation — Ask the team ──────────────
 
   fastify.post('/api/sessions/:id/conversation', async (request, reply) => {
@@ -1362,15 +1387,12 @@ export function registerSessionRoutes(
       return reply.status(404).send({ error: `Session not found: ${id}` });
     }
 
-    if (!session.assembledDocument) {
-      return reply.status(409).send({
-        error: 'Session has not produced a work product yet. Wait for the analysis to complete.',
-      });
-    }
-
     const body = request.body as {
       message?: string;
       chatId?: string;
+      ephemeral?: boolean;
+      localOnly?: boolean;
+      localModel?: string;
       history?: { role: 'user' | 'assistant'; content: string }[];
     } | undefined;
 
@@ -1385,17 +1407,28 @@ export function registerSessionRoutes(
 
     // Validate and sanitize conversation history — only allow user/assistant roles
     // to prevent prompt injection via 'system' or other role values.
-    const rawHistory = Array.isArray(body.history) ? body.history.slice(-40) : []; // Cap at 40 turns
+    const effectiveProvider = body.localOnly ? 'local' : executionContextFor(session).provider;
+    const isLocalCall = effectiveProvider === 'local';
+
+    const rawHistory = Array.isArray(body.history)
+      ? body.history.slice(isLocalCall ? -8 : -40)
+      : []; // Cap at 40 turns (8 for local Ollama)
     const validRoles = new Set(['user', 'assistant']);
-    const history = rawHistory.filter(
-      (entry): entry is { role: 'user' | 'assistant'; content: string } =>
-        entry != null &&
-        typeof entry === 'object' &&
-        typeof entry.role === 'string' &&
-        validRoles.has(entry.role) &&
-        typeof entry.content === 'string' &&
-        entry.content.length <= 50_000
-    );
+    const history = rawHistory
+      .filter(
+        (entry): entry is { role: 'user' | 'assistant'; content: string } =>
+          entry != null &&
+          typeof entry === 'object' &&
+          typeof entry.role === 'string' &&
+          validRoles.has(entry.role) &&
+          typeof entry.content === 'string' &&
+          entry.content.length <= 50_000
+      )
+      .map(entry =>
+        isLocalCall && entry.content.length > 4_000
+          ? { ...entry, content: `${entry.content.slice(0, 4_000)}\n...[truncated for local model]` }
+          : entry
+      );
 
     // Resolve orchestrator personality from workflow template
     const workflowId = session.workflowTemplateId ?? 'counsel';
@@ -1406,7 +1439,14 @@ export function registerSessionRoutes(
       ? `You are ${profile.displayName} — ${profile.tagline}\n\n${profile.personality.workStyle}\n`
       : 'You are the senior partner who led this analysis.\n';
 
-    // Build system prompt with full session context
+    const fullContext = buildFullContext(session as SessionState);
+    const LOCAL_CONTEXT_CHAR_LIMIT = 20_000;
+    const matterContext =
+      isLocalCall && fullContext.length > LOCAL_CONTEXT_CHAR_LIMIT
+        ? `${fullContext.slice(0, LOCAL_CONTEXT_CHAR_LIMIT)}\n\n[Note: Remaining matter context (${(fullContext.length - LOCAL_CONTEXT_CHAR_LIMIT).toLocaleString()} chars) was omitted to stay within the local Ollama context window. If asked about details not shown above, say they were omitted in local mode.]`
+        : fullContext;
+
+    // Build system prompt with session context (trimmed only for local Ollama calls)
     const systemPrompt = `${personaBlock}
 You led the analysis team on this matter. Below is the complete session context — every finding, resolution, score, and the full work product your team produced.
 
@@ -1420,7 +1460,7 @@ Answer the user's questions thoroughly, referencing specific findings, resolutio
 
 Be direct, specific, and cite evidence from the analysis. If the user asks about something not covered in the analysis, say so clearly.
 
-${buildFullContext(session as SessionState)}`;
+${matterContext}`;
 
     // Build prompt from conversation history + new message
     const historyBlock = history
@@ -1432,12 +1472,14 @@ ${buildFullContext(session as SessionState)}`;
       : body.message.trim();
 
     try {
-      // Provider-aware single-turn call (local Gemma or cloud Opus).
+      // Provider-aware single-turn call (local Ollama or session provider).
+      const chosenLocalModel = isLocalCall && body.localModel?.trim() ? body.localModel.trim() : undefined;
       const { text: answer } = await crossProviderChat({
         system: systemPrompt,
         user: prompt,
         tier: 'opus',
-        provider: executionContextFor(session).provider,
+        provider: effectiveProvider,
+        ...(chosenLocalModel ? { model: chosenLocalModel } : {}),
         maxTokens: 4096,
         // Q&A over already-analysed context: thinking off (faster, cheaper);
         // one attempt with a real deadline — a timeout is never retried here.
@@ -1446,9 +1488,17 @@ ${buildFullContext(session as SessionState)}`;
         maxRetries: 0,
       });
 
-      logger.info('Conversation answered', { sessionId: id, chatId: body.chatId ?? null, chars: answer.length });
+      logger.info('Conversation answered', {
+        sessionId: id,
+        chatId: body.chatId ?? null,
+        ephemeral: Boolean(body.ephemeral),
+        localOnly: Boolean(body.localOnly),
+        localModel: chosenLocalModel ?? null,
+        provider: effectiveProvider,
+        chars: answer.length,
+      });
 
-      if (body.chatId) {
+      if (body.chatId && !body.ephemeral) {
         try {
           addChatMessage({ chatId: body.chatId, role: 'user', content: body.message.trim() });
           addChatMessage({ chatId: body.chatId, role: 'assistant', content: answer });
@@ -1460,7 +1510,9 @@ ${buildFullContext(session as SessionState)}`;
       return reply.send({
         content: answer,
         stopReason: 'end_turn',
-        chatId: body.chatId ?? null,
+        chatId: body.ephemeral ? null : (body.chatId ?? null),
+        ephemeral: Boolean(body.ephemeral),
+        localOnly: Boolean(body.localOnly),
       });
     } catch (err) {
       logger.error('Conversation failed', { sessionId: id, error: err instanceof Error ? err.message : String(err) });

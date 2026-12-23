@@ -1,21 +1,29 @@
 # Lavern — Handoff
 
 ## Current Status
-- Working on `main` at `C:\dev\local\lavern` (all phases pushed to `origin/main`).
-- Git SSH passphrase prompts fixed globally via Windows OpenSSH (`core.sshCommand` + `gpg.ssh.program`).
-- **Completed:**
-  - **Standalone output rule** (`src/assembly/assembly-prompts.ts`), **`50,000`-char `Chat` limit** (`src/api/routes/sessions.ts`), **multi-line `<textarea>`** (`ConversationTab.tsx`).
-  - **Matter naming & continuation:** `title` + `parentSessionId` on `POST /api/sessions`, `PATCH /api/sessions/:id/title`, **Rename** & **Continue →** in `MyCasesView.tsx` / `DeliveryView.tsx` / `QuickStartView.tsx`.
-  - **Step 0b (`v23` Hierarchy DB migration):** `matters_workspace`, `session_chats`, `session_chat_messages`, `session_revisions`, `matter_artifacts`, `matter_tasks` in `src/db/database.ts` + typed CRUD in `src/db/matter-vault.ts`.
-  - **Phase 1 / 3:** Matter Vault API routes (`src/api/routes/matter-vault.ts`, registered in `src/api/server.ts`) auto-creating `Records/`, `Redacted/`, `Drafts/`, `PII/` + **All Tools ▾** launcher on `QuickStartView.tsx`.
-  - **Phase 2 / 3:** Moved & renamed `Ask the Team` → **`Chat`** (left-most tab in `TabBar.tsx`) with SQLite-backed persistent multi-chat threads (`+ New Chat`, thread pills, auto-save in `ConversationTab.tsx` + `sessions.ts`).
-  - **Phase 3 / 3:** Outlook `.ics` task export (`GET /api/matter-vault/:id/tasks/export.ics`) + local AES-256-GCM PII vault & `.docx` hydrator (`scripts/pii-hydrate.ts`, supporting `text`, `date`, `address_block`, `image`).
+- Working on `main` at `C:\dev\local\lavern`.
+- Git SSH commit signing + push fixed globally via Windows OpenSSH (`core.sshCommand` + `gpg.ssh.program`).
+- **Completed & E2E Verified (Rounds 1, 2 & 3 PASS):**
+  - `v23` Hierarchy Matter Vault DB migration (`src/db/database.ts`, `src/db/matter-vault.ts`, `src/api/routes/matter-vault.ts`) — `matters_workspace`, `session_chats`, `session_chat_messages`, `session_revisions`, `matter_artifacts`, `matter_tasks`, auto-created `Records/` `Redacted/` `Drafts/` `PII/`, Outlook `.ics` export.
+  - Matter naming, continuation (`parentSessionId` + `PRIOR_MATTER_CONTEXT`), persistent multi-chat `Chat` tab (left-most in `TabBar.tsx`, `+ New Chat`, inline `✎` rename).
+  - **Ephemeral Side-Chat (`/btw`)** + per-response **`Move to Main Chat →`** (`POST /api/chats/:chatId/messages`).
+  - **`Local Only (Ollama)`** toggle + **live Ollama model dropdown** (`GET /api/ollama/models`, `localModel` in `POST /api/sessions/:id/conversation`). Local-only calls cap context to `20,000` chars & history to last `8` turns (`4,000` chars/turn) without touching cloud/main matter context.
+  - **Chat Archive / Restore / Delete**: idempotent `archived` column on `session_chats`, `PATCH /api/chats/:chatId` (`{ title?, archived? }`), `GET /api/sessions/:id/chats?includeArchived=1`, `Show archived (N)` toggle, `Delete` confirmed working.
+  - Hierarchy smoke test: Tier A `law` (`db_id: "law"`) live via `hierarchy_hybrid_search`.
+  - Backend & frontend `npx tsc --noEmit` both pass (exit code `0`).
 
 ## Key Paths & Env Vars
-- Repo root: `C:\dev\local\lavern` (prepend `C:\Users\Neuland_Mike\node24` to `PATH`)
-- Matter Vault: `src/db/matter-vault.ts`, `src/api/routes/matter-vault.ts`, `scripts/pii-hydrate.ts`
-- PII passphrase env var: `LAVERN_PII_KEY` (never commit or log values)
+- Repo root: `C:\dev\local\lavern` (Node 24 at `C:\Users\Neuland_Mike\node24`, added to User `PATH`).
+- Matter Vault: `src/db/matter-vault.ts`, `src/api/routes/matter-vault.ts`, `scripts/pii-hydrate.ts`.
+- Chat & Ollama routes: `src/api/routes/sessions.ts`, `viz/src/delivery/components/ConversationTab.tsx`.
+- Offline primary-law DB: `C:\dev\data\open-us-law\open_us_law.sqlite`.
+- PII passphrase env var: `LAVERN_PII_KEY` (never commit/log).
+
+## Key Decisions / Gotchas
+- Removed hard `409` gate requiring `session.assembledDocument` in `POST /api/sessions/:id/conversation` so archived/follow-up matters can still be chatted with.
+- `buildFullContext` intentionally never falls back to `final_output`; check `EDIted SMOKE Large — Follow-Up — Follow-Up` SQLite row if needed.
+- Never sync `PII/` to Hierarchy D1.
 
 ## Next Steps
-1. Restart backend (`localhost:3000`) and smoke-test naming a matter, `Continue →`, **`Chat`** multi-threads, and **All Tools ▾**.
-2. Optionally delete the old `C:\Users\Neuland_Mike\lavern` folder once confirmed everything runs from `C:\dev\local\lavern`.
+1. Build **Living Matter Ledger** (`MATTER_LEDGER.md`) + **per-matter FTS5 / Hierarchy hybrid retrieval** so 100+ document matters never roll off or blow up context.
+2. Inspect `EDIted SMOKE Large — Follow-Up — Follow-Up` SQLite row to see why `assembled_document` / `topFindings` were empty during chat hydration.
